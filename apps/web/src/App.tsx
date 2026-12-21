@@ -161,7 +161,10 @@ export default function App() {
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
-  else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth}/>;
+  else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth} onProfileSaved={user => {
+    if (!auth) return;
+    const updated = { ...auth, user }; writeAuth(updated); setAuth(updated);
+  }}/>;
   else if (section === 'session' && route.split('/')[1]) content = <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'result' && route.split('/')[1]) content = <ResultPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else content = <Dashboard history={history} queued={queued} auth={auth} onExam={selectExam} onAuth={openAuth}/>;

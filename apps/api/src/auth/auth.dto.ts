@@ -23,3 +23,8 @@ export class LoginDto {
   @IsString() @MaxLength(72)
   password: string;
 }
+
+export class UpdateProfileDto {
+  @IsEmail() @MaxLength(254) email: string;
+  @Matches(/^\+?[0-9\s()-]{10,18}$/, { message: 'phone is not valid' }) phone: string;
+}

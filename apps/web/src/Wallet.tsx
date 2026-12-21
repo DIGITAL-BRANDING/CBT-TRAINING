@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, messageOf } from './api';
-import type { AuthState } from './types';
+import type { AuthState, User } from './types';
 import { Icon } from './visuals';
 
 type Bank = { bankCode: string; bankName: string };
@@ -10,7 +10,7 @@ type Overview = { balanceKobo: number; accounts: Account[]; transactions: Tx[]; 
 const naira = (kobo: number) => '₦' + (kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function detailsOf(value: unknown) { return value && typeof value === 'object' ? value as Record<string, unknown> : {}; }
 
-export function WalletPage({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
+export function WalletPage({ auth, onAuth, onProfileSaved }: { auth: AuthState | null; onAuth: () => void; onProfileSaved: (user: User) => void }) {
   const [data, setData] = useState<Overview | null>(null);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [amount, setAmount] = useState('1000');
@@ -18,6 +18,7 @@ export function WalletPage({ auth, onAuth }: { auth: AuthState | null; onAuth: (
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [contact, setContact] = useState({ email: auth?.user.email || '', phone: auth?.user.phone || '' });
   const token = auth?.token;
   const load = useCallback(async () => {
     if (!token) return;
@@ -71,12 +72,26 @@ export function WalletPage({ auth, onAuth }: { auth: AuthState | null; onAuth: (
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
 
+  async function saveContact(event: React.FormEvent) {
+    event.preventDefault(); if (!token) return;
+    setBusy('profile'); setError(''); setNotice('');
+    try {
+      const user = await api<User>('/auth/profile', { token, method: 'PATCH', body: contact });
+      onProfileSaved(user); setNotice('Profile details saved. Checking for your KatPay account numbers…'); await load();
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
   if (!auth) return <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Your wallet</h1><p>Sign in to view your balance, fund your account and make bank transfers.</p></div><section className="panel service-detail"><h2>Sign in to continue</h2><button className="button primary" onClick={onAuth}>Sign in</button></section></div>;
 
   return <div className="content-page wallet-page">
     <div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Wallet</h1><p>Manage your balance, receive transfers and send money to a bank account.</p></div>
     {error && <div className="banner error" role="alert">{error}<button className="text-button" onClick={() => void load()}>Retry</button></div>}
     {notice && <div className="banner" role="status">{notice}</div>}
+    {(!auth.user.email || !auth.user.phone) && <section className="panel wallet-panel wallet-contact"><div className="section-heading"><div><span className="eyebrow">PROFILE DETAILS</span><h2>Add your contact details</h2></div><Icon name="user" size={22}/></div><p>KatPay needs an email address and phone number to create your personal account numbers.</p>
+      <form className="wallet-form wallet-contact-form" onSubmit={saveContact}><label>Email address<input type="email" autoComplete="email" required value={contact.email} onChange={e => setContact({ ...contact, email: e.target.value })} placeholder="you@example.com"/></label>
+        <label>Phone number<input type="tel" inputMode="tel" autoComplete="tel-national" required pattern="\+?[0-9\s()-]{10,18}" value={contact.phone} onChange={e => setContact({ ...contact, phone: e.target.value })} placeholder="08012345678"/></label>
+        <button className="button primary" disabled={busy === 'profile'}>{busy === 'profile' ? 'Saving details…' : 'Save and get account numbers'} <Icon name="arrow" size={16}/></button></form>
+    </section>}
     <section className="wallet-balance"><span className="eyebrow">AVAILABLE BALANCE</span><strong>{naira(data?.balanceKobo || 0)}</strong><span>Kindness CBT student wallet</span><button className="button secondary" onClick={() => void load()} disabled={!!busy}><Icon name="refresh" size={16}/> Refresh</button></section>
     {!data?.katpayConfigured && <div className="banner">KatPay is not configured yet. Add the merchant credentials to the Railway API service to enable funding and bank transfers.</div>}
     <div className="wallet-grid">
