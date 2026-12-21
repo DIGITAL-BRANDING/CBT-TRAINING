@@ -4,13 +4,13 @@ import type { AuthState } from './types';
 import { BoardLogo } from './BoardArtwork';
 import { usePortalContent } from './PortalProvider';
 import { tokenBoards, tokenPath } from './result-services';
-import { displayNaira } from './portal-content';
 import { Icon } from './visuals';
 import './service-directory.css';
 
 type Network = 'MTN' | 'GLO' | 'AIRTEL' | '9MOBILE';
 type Plan = { id: string; name: string; price: number | null };
-type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null };
+type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; providerData?: { data?: unknown } | null };
+type ResultPinPrice = { examType: string; label: string; unitPrice: number; inStock: number; isActive: boolean };
 const networks: Network[] = ['MTN', 'GLO', 'AIRTEL', '9MOBILE'];
 const jambOptions = [
   ['cbt_practice_software', 'CBT practice software'], ['original_result', 'Original result'], ['admission_letter', 'Admission letter'],
@@ -21,19 +21,56 @@ const jambOptions = [
   ['reprint_indemnity_form', 'Reprint indemnity form'], ['check_transfer_approval', 'Check transfer approval'],
 ];
 
-export function ExamPinsPage() {
+export function ExamPinsPage({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
   const { services } = usePortalContent();
   const boards = tokenBoards.filter(board => services.showTokens && services.tokens[board].visible);
   return <div className="content-page directory-page">
     <div className="page-title"><span className="eyebrow">EXAM SERVICES</span><h1>Buy exam PINs</h1><p>Explore result checking PINs for WAEC, NECO, NABTEB and NBAIS.</p></div>
-    <p className="notice">K-Tech offers result checking tokens. Direct token checkout is being connected to its latest API.</p>
+    <p className="notice">Genuine result checking tokens are purchased directly from K-Tech and delivered to My service orders.</p>
     {boards.length ? <div className="pin-grid">{boards.map(board => <article className="pin-card" key={board}>
       <div className="pin-art"><img src={'/images/results/' + board.toLowerCase() + '-card.png'} alt={board + ' result checker sample'} loading="lazy"/><span className="pin-art-icon"><Icon name="clipboard" size={20}/></span></div>
       <div className="pin-card-body"><div className="pin-card-title"><BoardLogo board={board}/><h2>{board} result checker</h2></div>
-        <div className="pin-meta"><strong>{displayNaira(services.tokens[board].displayPrice) || 'Price pending'}</strong><span>Coming soon</span></div>
-        <a className="button secondary" href={tokenPath(board)}>View PIN options <Icon name="arrow" size={16}/></a>
+        <ResultTokenPurchasePanel board={board} auth={auth} onAuth={onAuth}/>
+        <a className="text-button" href={tokenPath(board)}>View token details <Icon name="arrow" size={16}/></a>
       </div>
     </article>)}</div> : <div className="panel service-detail"><h2>No PINs listed</h2><p>PIN services are currently hidden from the directory.</p></div>}
+  </div>;
+}
+
+export function ResultTokenPurchasePanel({ board, auth, onAuth }: { board: 'WAEC' | 'NECO' | 'NABTEB' | 'NBAIS'; auth: AuthState | null; onAuth: () => void }) {
+  const [price, setPrice] = useState<ResultPinPrice>();
+  const [quantity, setQuantity] = useState('1');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api<{ prices: ResultPinPrice[] }>('/student-services/result-pins/prices')
+      .then(result => { if (active) setPrice(result.prices.find(item => item.examType === board)); })
+      .catch(e => { if (active) setError(messageOf(e)); });
+    return () => { active = false; };
+  }, [board]);
+  async function buy() {
+    if (!auth) { onAuth(); return; }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const order = await api<Order>('/student-services/orders', { token: auth.token, method: 'POST', body: {
+        clientRequestId: crypto.randomUUID(), kind: 'PIN', examType: board, quantity: Number(quantity),
+      } });
+      setMessage(order.status === 'COMPLETED' ? 'Purchase complete. Open My service orders to view your PIN.' : 'Purchase sent to K-Tech. Open My service orders to check the result.');
+      window.dispatchEvent(new Event('kindness-service-orders'));
+    } catch (e) { setError(messageOf(e)); }
+    finally { setBusy(false); }
+  }
+  const totalPrice = (price?.unitPrice || 0) * Number(quantity);
+  return <div className="result-pin-buy">
+    <div className="pin-meta"><strong>{price?.unitPrice ? '₦' + price.unitPrice.toLocaleString() : 'Loading price…'}</strong><span>{price ? price.inStock > 0 && price.isActive ? price.inStock + ' in stock' : 'Unavailable' : 'K-Tech price'}</span></div>
+    <label className="control-field">Quantity<select value={quantity} onChange={e => setQuantity(e.target.value)} disabled={!price?.isActive || !price.inStock}>
+      {Array.from({ length: Math.min(10, price?.inStock || 1) }, (_, i) => i + 1).map(value => <option key={value} value={value}>{value}</option>)}
+    </select></label>
+    {price && <p className="result-pin-total">Total · ₦{totalPrice.toLocaleString()}</p>}
+    <OrderNotice message={message} error={error}/>
+    <button className="button primary" onClick={() => { void buy(); }} disabled={busy || !price?.isActive || !price.inStock}>{busy ? 'Sending to K-Tech…' : auth ? 'Buy PIN · ₦' + totalPrice.toLocaleString() : 'Sign in to buy'} <Icon name="arrow" size={16}/></button>
   </div>;
 }
 
@@ -162,6 +199,7 @@ export function ServiceOrdersPage({ auth, onAuth }: { auth: AuthState | null; on
         <div className="order-status"><strong>{order.status.replaceAll('_', ' ')}</strong>{order.status === 'REVIEW' && !order.providerReference
           ? <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/retry', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Retry request</button>
           : ['PENDING', 'REVIEW'].includes(order.status) && <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/refresh', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Refresh status</button>}</div>
+        {order.kind === 'PIN' && order.providerData && <details className="pin-receipt"><summary>View purchased PIN details</summary><pre>{JSON.stringify(order.providerData.data ?? order.providerData, null, 2)}</pre></details>}
       </article>)}</div>}
     <button className="button secondary" disabled={loading} onClick={() => { void refresh(); }}>Refresh orders</button>
   </div>;

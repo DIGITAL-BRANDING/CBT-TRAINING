@@ -3,7 +3,7 @@ import { JAMB_SERVICES, NETWORKS } from './ktech.service';
 
 export class CreateServiceOrderDto {
   @IsUUID() clientRequestId: string;
-  @IsIn(['AIRTIME', 'DATA', 'JAMB']) kind: 'AIRTIME' | 'DATA' | 'JAMB';
+  @IsIn(['AIRTIME', 'DATA', 'JAMB', 'PIN']) kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN';
   @IsOptional() @IsIn(NETWORKS) network?: typeof NETWORKS[number];
   @IsOptional() @IsString() @Matches(/^0[789][0-9]{9}$/) phone?: string;
   @IsOptional() @IsInt() @Min(50) @Max(500000) amount?: number;
@@ -12,6 +12,8 @@ export class CreateServiceOrderDto {
   @IsOptional() @IsString() @Matches(/^[A-Za-z0-9-]{6,30}$/) registrationNumber?: string;
   @IsOptional() @IsString() @Length(3, 120) candidateFullName?: string;
   @IsOptional() @IsInt() @Min(1990) @Max(2100) examYear?: number;
+  @IsOptional() @IsIn(['WAEC', 'NECO', 'NABTEB', 'NBAIS']) examType?: 'WAEC' | 'NECO' | 'NABTEB' | 'NBAIS';
+  @IsOptional() @IsInt() @Min(1) @Max(10) quantity?: number;
 }
 
 export class ConfirmPaymentDto {

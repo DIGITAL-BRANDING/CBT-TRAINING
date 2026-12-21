@@ -10,6 +10,8 @@ export const JAMB_SERVICES = [
 ] as const;
 export type JambService = typeof JAMB_SERVICES[number];
 export type DataPlan = { id: string; name: string; price: number | null };
+export type ExamType = 'WAEC' | 'NECO' | 'NABTEB' | 'NBAIS';
+export type ExamTokenPrice = { examType: ExamType; service: string; label: string; unitPrice: number; inStock: number; isActive: boolean };
 type JsonObject = Record<string, unknown>;
 
 function object(value: unknown): JsonObject {
@@ -24,7 +26,7 @@ export function transactionInfo(response: unknown, jamb = false) {
   const mapped = ['success', 'successful', 'completed', 'delivered'].includes(status) ? 'COMPLETED' as const
     : ['failed', 'declined', 'rejected', 'cancelled', 'canceled', 'refunded'].includes(status) ? 'DECLINED' as const
     : ['pending', 'processing', 'queued', 'in_progress'].includes(status) ? 'PENDING' as const
-    : jamb && root.status === true && typeof reference === 'string' ? 'PENDING' as const : 'REVIEW' as const;
+    : root.status === true && typeof reference === 'string' ? (jamb ? 'PENDING' as const : 'COMPLETED' as const) : 'REVIEW' as const;
   return { reference: typeof reference === 'string' ? reference : null, status: mapped, providerStatus: status || null };
 }
 
@@ -63,11 +65,25 @@ export class KtechService {
     });
   }
 
+  async examTokenPrices(): Promise<ExamTokenPrice[]> {
+    const response = object(await this.request('/result-pins/prices'));
+    if (response.status !== true || !Array.isArray(response.data)) throw new ServiceUnavailableException('K-Tech returned an unrecognised result token catalogue.');
+    return response.data.flatMap(item => {
+      const row = object(item);
+      if (!['WAEC', 'NECO', 'NABTEB', 'NBAIS'].includes(String(row.exam_type))) return [];
+      return [{ examType: row.exam_type as ExamType, service: String(row.service || ''), label: String(row.label || ''),
+        unitPrice: Number(row.unit_price || 0), inStock: Number(row.in_stock || 0), isActive: row.is_active === true }];
+    });
+  }
+
   purchaseData(orderId: string, network: Network, planId: string, phone: string) {
     return this.request('/data/purchase', { network, plan_id: planId, phone }, orderId);
   }
   purchaseAirtime(orderId: string, network: Network, phone: string, amount: number) {
     return this.request('/airtime/purchase', { network, phone, amount }, orderId);
+  }
+  purchaseExamToken(orderId: string, examType: ExamType, quantity: number) {
+    return this.request('/result-pins/' + examType + '/purchase', { quantity }, orderId);
   }
   submitJamb(orderId: string, service: JambService, registrationNumber: string, candidateFullName: string, examYear: number) {
     return this.request('/identity/jamb', {

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, ServiceOrder, ServiceOrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { JambService, KtechService, Network, transactionInfo } from './ktech.service';
+import { ExamType, JambService, KtechService, Network, transactionInfo } from './ktech.service';
 import { CreateServiceOrderDto } from './student-services.dto';
 
 type Details = Record<string, string | number | null>;
@@ -11,7 +11,7 @@ export class StudentServicesService {
   constructor(private db: PrismaService, private ktech: KtechService) {}
 
   availability() {
-    return { configured: this.ktech.configured, fulfilmentEnabled: this.ktech.fulfilmentEnabled, examPins: false, electricity: false };
+    return { configured: this.ktech.configured, fulfilmentEnabled: this.ktech.fulfilmentEnabled, examPins: this.ktech.configured, electricity: false };
   }
 
   private async details(dto: CreateServiceOrderDto): Promise<Details> {
@@ -24,6 +24,12 @@ export class StudentServicesService {
       const plan = (await this.ktech.plans(dto.network)).find(item => item.id === dto.planId);
       if (!plan) throw new BadRequestException('This data plan is unavailable.');
       return { network: dto.network, phone: dto.phone, planId: plan.id, planName: plan.name, supplierPrice: plan.price };
+    }
+    if (dto.kind === 'PIN') {
+      if (!dto.examType || !dto.quantity) throw new BadRequestException('Exam board and quantity are required.');
+      const item = (await this.ktech.examTokenPrices()).find(pin => pin.examType === dto.examType);
+      if (!item || !item.isActive || item.inStock < dto.quantity) throw new BadRequestException('This result token is unavailable or out of stock.');
+      return { examType: dto.examType, label: item.label, quantity: dto.quantity, unitPrice: item.unitPrice, service: item.service };
     }
     if (!dto.service || !dto.registrationNumber || !dto.candidateFullName?.trim() || !dto.examYear) {
       throw new BadRequestException('JAMB service, registration number, candidate name and exam year are required.');
@@ -59,6 +65,7 @@ export class StudentServicesService {
     const d = order.details as Details;
     const same = order.kind === dto.kind && (dto.kind === 'JAMB'
       ? d.service === dto.service && d.registrationNumber === dto.registrationNumber?.toUpperCase() && d.candidateFullName === dto.candidateFullName?.trim() && d.examYear === dto.examYear
+      : dto.kind === 'PIN' ? d.examType === dto.examType && d.quantity === dto.quantity
       : d.network === dto.network && d.phone === dto.phone && (dto.kind === 'DATA' ? d.planId === dto.planId : d.amount === dto.amount));
     if (!same) throw new ConflictException('This request ID was already used for a different order.');
     return order;
@@ -81,13 +88,16 @@ export class StudentServicesService {
     const claimed = await this.db.serviceOrder.updateMany({ where: { id: order.id, status: 'REVIEW', providerReference: null }, data: { status: 'PROCESSING' } });
     if (order.status === 'REVIEW' && !claimed.count) return this.order(order.id);
     try {
-      const response = order.kind === 'DATA'
+      const response = order.kind === 'PIN'
+        ? await this.ktech.purchaseExamToken(order.id, d.examType as ExamType, d.quantity as number)
+        : order.kind === 'DATA'
         ? await this.ktech.purchaseData(order.id, d.network as Network, d.planId as string, d.phone as string)
         : order.kind === 'AIRTIME'
           ? await this.ktech.purchaseAirtime(order.id, d.network as Network, d.phone as string, d.amount as number)
           : await this.ktech.submitJamb(order.id, d.service as JambService, d.registrationNumber as string, d.candidateFullName as string, d.examYear as number);
       const info = transactionInfo(response, order.kind === 'JAMB');
-      return await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: info.status, providerReference: info.reference, providerStatus: info.providerStatus } });
+      return await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: info.status, providerReference: info.reference, providerStatus: info.providerStatus,
+        ...(order.kind === 'PIN' ? { providerData: response as Prisma.InputJsonValue } : {}) } });
     } catch {
       // An interrupted response can still mean the provider accepted the order.
       return this.db.serviceOrder.update({ where: { id: order.id }, data: { status: 'REVIEW' } });

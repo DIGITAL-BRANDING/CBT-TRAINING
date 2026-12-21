@@ -62,6 +62,7 @@ enum ServiceOrderKind {
   AIRTIME
   DATA
   JAMB
+  PIN
 }
 
 enum ServiceOrderStatus {
@@ -80,6 +81,7 @@ model ServiceOrder {
   kind              ServiceOrderKind
   status            ServiceOrderStatus @default(AWAITING_PAYMENT)
   details           Json
+  providerData      Json?
   providerReference String?
   providerStatus    String?
   paymentReference  String?            @unique

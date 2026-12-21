@@ -4,7 +4,7 @@ import { BoardLogo, CheckerSample } from './BoardArtwork';
 import { usePortalContent } from './PortalProvider';
 import { displayNaira } from './portal-content';
 import './result-services.css';
-import { JambOrderForm } from './ServiceDirectory';
+import { JambOrderForm, ResultTokenPurchasePanel } from './ServiceDirectory';
 
 export function ServiceHighlights() {
   const { services } = usePortalContent();
@@ -77,8 +77,9 @@ export function ResultServicesPage({ parts, auth, onAuth }: { parts: string[]; a
       <section className="panel service-detail">
         <span className="service-link-icon"><BoardLogo board={selected}/></span>
         <h2>{token ? 'Token availability' : 'Official result portal'}</h2>
-        <p>{token ? 'K-Tech purchasing is not connected yet. The official board website may provide token purchase instructions.' : 'Use the official portal to check your result. Have the details requested by your exam board ready.'}</p>
-        {token && isTokenBoard(selected) && services.tokens[selected].displayPrice && <p>Listed price · {displayNaira(services.tokens[selected].displayPrice)}</p>}
+        <p>{token ? 'View the current K-Tech price and stock, then purchase tokens directly.' : 'Use the official portal to check your result. Have the details requested by your exam board ready.'}</p>
+        {token && isTokenBoard(selected) && <ResultTokenPurchasePanel board={selected} auth={auth} onAuth={onAuth}/>}
+        {!token && services.checkBoards[selected] && <p className="notice">This board currently offers official result checking through its portal.</p>}
         <CheckerSample board={selected}/>
         {url && <a className="button primary" href={url} target="_blank" rel="noopener noreferrer">Open {selected} official site <Icon name="external" size={17}/></a>}
       </section>

@@ -172,7 +172,7 @@ export function AdminWorkspace({ auth, onAuth, catalog }: { auth: AuthState | nu
           {!auth ? <div className="notice">Sign in with an administrator or editor account to review service orders. <button className="text-button" onClick={onAuth}>Sign in</button></div> : !orders.length ? <p className="control-help">There are no service requests yet.</p> :
             <div className="admin-order-list">{orders.map(order => <article className="admin-order" key={order.id}>
               <div className="admin-order-heading"><div><strong>{order.kind} · {String(order.details.planName || order.details.service || order.details.network || '')}</strong><small>{order.user.name} · {order.user.phone || order.user.email || 'No contact'} · {new Date(order.createdAt).toLocaleString()}</small></div><span>{order.status.replaceAll('_', ' ')}</span></div>
-              <p className="control-help">{order.kind === 'JAMB' ? [order.details.registrationNumber, order.details.candidateFullName, order.details.examYear].filter(Boolean).join(' · ') : [order.details.phone, order.details.amount ? '₦' + Number(order.details.amount).toLocaleString() : ''].filter(Boolean).join(' · ')}</p>
+              <p className="control-help">{order.kind === 'JAMB' ? [order.details.registrationNumber, order.details.candidateFullName, order.details.examYear].filter(Boolean).join(' · ') : order.kind === 'PIN' ? [order.details.examType, order.details.quantity + ' PIN(s)'].join(' · ') : [order.details.phone, order.details.amount ? '₦' + Number(order.details.amount).toLocaleString() : ''].filter(Boolean).join(' · ')}</p>
             </article>)}</div>}
           <button className="button secondary" onClick={() => { void refreshOrders(); }}>Refresh orders</button>
         </PanelSection>}
@@ -190,7 +190,7 @@ export function AdminWorkspace({ auth, onAuth, catalog }: { auth: AuthState | nu
             onChange={value => update('services', { checkBoards: { ...draft.services.checkBoards, [board]: value } })}/>)}</div>
           <Toggle label="Show JAMB services" checked={draft.services.showJamb} onChange={showJamb => update('services', { showJamb })}/>
           <Toggle label="Show VTU services" checked={draft.services.showVtu} onChange={showVtu => update('services', { showVtu })}/>
-          <p className="control-help">K-Tech airtime, data and JAMB requests are sent directly. Result token endpoints are being mapped to the PIN cards. Display prices do not set provider charges.</p>
+          <p className="control-help">K-Tech airtime, data, JAMB and result token requests are sent directly. PIN prices and available stock come from K-Tech.</p>
         </PanelSection>}
         {tab === 'dashboard' && <PanelSection title="Student dashboard" description="Edit the student workspace introduction and sections.">
           <TextField label="Dashboard headline" value={draft.dashboard.headline} max={100} onChange={headline => update('dashboard', { headline })}/>

@@ -21,6 +21,9 @@ export class StudentServicesController {
     return { plans: await this.ktech.plans(normalized as typeof NETWORKS[number]) };
   }
 
+  @Get('result-pins/prices')
+  async resultPinPrices() { return { prices: await this.ktech.examTokenPrices() }; }
+
   @Post('orders') @Auth()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateServiceOrderDto) {
     return this.services.create(user.id, dto);

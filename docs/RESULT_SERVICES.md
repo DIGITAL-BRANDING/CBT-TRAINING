@@ -6,9 +6,9 @@ The student VTU area loads K-Tech data plans and sends airtime and data purchase
 
 ## K-Tech integration
 
-The provider adapter follows [K-Tech's partner API documentation](https://k-tech.com.ng/partner-docs). Set `KTECH_API_KEY` on the Railway API service. The API key stays on Railway and never goes to Cloudflare Pages. Each submitted airtime, data or JAMB request is sent to K-Tech immediately and can debit its partner wallet.
+The provider adapter follows [K-Tech's partner API documentation](https://k-tech.com.ng/partner-docs). Set `KTECH_API_KEY` on the Railway API service. The API key stays on Railway and never goes to Cloudflare Pages. Each submitted airtime, data, JAMB or result PIN request is sent to K-Tech immediately and can debit its partner wallet.
 
-K-Tech's latest documentation now includes result checking tokens. The exact endpoint, request fields and response format still need to be mapped into the PIN card flow. Electricity endpoints remain undocumented in the material reviewed here. PIN prices in the portal editor remain display-only until connected to provider pricing.
+K-Tech result PIN prices and live stock load from `GET /result-pins/prices`. Students can buy 1–10 WAEC, NECO, NABTEB or NBAIS tokens through `POST /result-pins/{exam}/purchase`. The purchase uses an idempotency key, and provider response data is saved with the order so students can retrieve their PIN details. Electricity endpoints remain undocumented in the material reviewed here. Legacy PIN prices in the portal editor are not used for connected purchases.
 
 Data-plan price and shape are read from K-Tech. JAMB prices are not listed in the docs, so the current request flow does not display an invented price. JAMB requests can remain pending while K-Tech processes them. The status refresh route checks K-Tech's documented transaction or JAMB request status endpoints.
 

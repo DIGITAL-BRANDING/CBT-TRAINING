@@ -156,7 +156,7 @@ export default function App() {
   else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
   else if (section === 'services') content = <ResultServicesPage parts={route.split('/')} auth={auth} onAuth={openAuth}/>;
-  else if (section === 'pins') content = <ExamPinsPage/>;
+  else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'wallet') content = <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Wallet</h1><p>Wallet details for your student account.</p></div>
