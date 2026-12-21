@@ -3,12 +3,13 @@ import { Prisma, ServiceOrder, ServiceOrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExamType, JambService, KtechService, Network, transactionInfo } from './ktech.service';
 import { CreateServiceOrderDto } from './student-services.dto';
+import { WalletService } from '../wallet/wallet.service';
 
 type Details = Record<string, string | number | null>;
 
 @Injectable()
 export class StudentServicesService {
-  constructor(private db: PrismaService, private ktech: KtechService) {}
+  constructor(private db: PrismaService, private ktech: KtechService, private wallet: WalletService) {}
 
   availability() {
     return { configured: this.ktech.configured, fulfilmentEnabled: this.ktech.fulfilmentEnabled, examPins: this.ktech.configured, electricity: false };
@@ -17,25 +18,30 @@ export class StudentServicesService {
   private async details(dto: CreateServiceOrderDto): Promise<Details> {
     if (dto.kind === 'AIRTIME') {
       if (!dto.network || !dto.phone || !dto.amount) throw new BadRequestException('Network, phone and amount are required.');
-      return { network: dto.network, phone: dto.phone, amount: dto.amount };
+      return { network: dto.network, phone: dto.phone, amount: dto.amount, chargeNaira: dto.amount };
     }
     if (dto.kind === 'DATA') {
       if (!dto.network || !dto.phone || !dto.planId) throw new BadRequestException('Network, phone and data plan are required.');
       const plan = (await this.ktech.plans(dto.network)).find(item => item.id === dto.planId);
       if (!plan) throw new BadRequestException('This data plan is unavailable.');
-      return { network: dto.network, phone: dto.phone, planId: plan.id, planName: plan.name, supplierPrice: plan.price };
+      if (plan.price === null || !Number.isFinite(plan.price) || plan.price <= 0) throw new ServiceUnavailableException('K-Tech has not provided a payable price for this data plan.');
+      return { network: dto.network, phone: dto.phone, planId: plan.id, planName: plan.name, supplierPrice: plan.price, chargeNaira: plan.price };
     }
     if (dto.kind === 'PIN') {
       if (!dto.examType || !dto.quantity) throw new BadRequestException('Exam board and quantity are required.');
       const item = (await this.ktech.examTokenPrices()).find(pin => pin.examType === dto.examType);
       if (!item || !item.isActive || item.inStock < dto.quantity) throw new BadRequestException('This result token is unavailable or out of stock.');
-      return { examType: dto.examType, label: item.label, quantity: dto.quantity, unitPrice: item.unitPrice, service: item.service };
+      return { examType: dto.examType, label: item.label, quantity: dto.quantity, unitPrice: item.unitPrice, service: item.service, chargeNaira: item.unitPrice * dto.quantity };
     }
     if (!dto.service || !dto.registrationNumber || !dto.candidateFullName?.trim() || !dto.examYear) {
       throw new BadRequestException('JAMB service, registration number, candidate name and exam year are required.');
     }
     if (dto.examYear > new Date().getFullYear() + 1) throw new BadRequestException('Enter a valid exam year.');
-    return { service: dto.service, registrationNumber: dto.registrationNumber.toUpperCase(), candidateFullName: dto.candidateFullName.trim(), examYear: dto.examYear };
+    let jambPrices: Record<string, number> = {};
+    try { jambPrices = JSON.parse(process.env.KTECH_JAMB_PRICES || '{}') as Record<string, number>; } catch { throw new ServiceUnavailableException('KTECH_JAMB_PRICES must be valid JSON.'); }
+    const chargeNaira = Number(jambPrices[dto.service]);
+    if (!Number.isFinite(chargeNaira) || chargeNaira <= 0) throw new ServiceUnavailableException('The payable price for this JAMB service has not been configured yet.');
+    return { service: dto.service, registrationNumber: dto.registrationNumber.toUpperCase(), candidateFullName: dto.candidateFullName.trim(), examYear: dto.examYear, chargeNaira };
   }
 
   async create(userId: string, dto: CreateServiceOrderDto) {
@@ -88,6 +94,12 @@ export class StudentServicesService {
     const claimed = await this.db.serviceOrder.updateMany({ where: { id: order.id, status: 'REVIEW', providerReference: null }, data: { status: 'PROCESSING' } });
     if (order.status === 'REVIEW' && !claimed.count) return this.order(order.id);
     try {
+      await this.wallet.chargeServiceOrder(order.userId, order.id, Number(d.chargeNaira));
+    } catch (error) {
+      await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: 'DECLINED' } });
+      throw error;
+    }
+    try {
       const response = order.kind === 'PIN'
         ? await this.ktech.purchaseExamToken(order.id, d.examType as ExamType, d.quantity as number)
         : order.kind === 'DATA'
@@ -96,6 +108,8 @@ export class StudentServicesService {
           ? await this.ktech.purchaseAirtime(order.id, d.network as Network, d.phone as string, d.amount as number)
           : await this.ktech.submitJamb(order.id, d.service as JambService, d.registrationNumber as string, d.candidateFullName as string, d.examYear as number);
       const info = transactionInfo(response, order.kind === 'JAMB');
+      if (info.status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, response);
+      else if (info.status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, response);
       return await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: info.status, providerReference: info.reference, providerStatus: info.providerStatus,
         ...(order.kind === 'PIN' ? { providerData: response as Prisma.InputJsonValue } : {}) } });
     } catch {

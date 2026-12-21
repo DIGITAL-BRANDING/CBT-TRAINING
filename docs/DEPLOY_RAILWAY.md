@@ -18,6 +18,10 @@ The database stays on Supabase; Railway runs only the NestJS API (from `apps/api
    - `NODE_ENV=production`
    - `CORS_ORIGINS` (your web app origins, comma-separated)
    - `KTECH_API_KEY` (K-Tech partner API key)
+   - `KTECH_JAMB_PRICES` (JSON map of JAMB service keys to your student price in naira; configure agreed rates before enabling paid JAMB requests)
+   - `KATPAY_API_KEY`, `KATPAY_SECRET_KEY`, `KATPAY_MERCHANT_ID`
+   - `KATPAY_CALLBACK_URL=https://<domain>/v1/wallet/katpay/callback`
    - Optional `ENABLE_DOCS=true` to expose `/docs`
    - Do not set `PORT`; Railway provides it.
 5. Settings > Networking > Generate Domain. Check `https://<domain>/v1/health`, then `/v1/exam-bodies`.
+KatPay wallet behavior and limitations are documented in [KATPAY_WALLET.md](./KATPAY_WALLET.md).

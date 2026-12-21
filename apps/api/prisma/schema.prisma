@@ -56,6 +56,50 @@ model User {
   sessions     ExamSession[]
   imports      ImportBatch[]
   serviceOrders ServiceOrder[]
+  wallet        Wallet?
+}
+
+enum WalletTransactionKind {
+  FUNDING
+  PAYOUT
+  SERVICE_PURCHASE
+}
+
+enum WalletTransactionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REVIEW
+}
+
+model Wallet {
+  id             String              @id @default(uuid())
+  userId         String              @unique
+  balanceKobo    Int                 @default(0)
+  katpayAccounts Json?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  user           User                @relation(fields: [userId], references: [id])
+  transactions   WalletTransaction[]
+}
+
+model WalletTransaction {
+  id                String                 @id @default(uuid())
+  walletId          String
+  kind              WalletTransactionKind
+  status            WalletTransactionStatus @default(PENDING)
+  amountKobo        Int
+  reference         String                 @unique
+  providerReference String?                @unique
+  description       String
+  details           Json?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  wallet            Wallet                 @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, createdAt])
+  @@index([status, createdAt])
 }
 
 enum ServiceOrderKind {

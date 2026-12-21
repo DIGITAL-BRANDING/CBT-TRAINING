@@ -12,7 +12,9 @@ import { ResultServicesPage } from './ResultServices';
 import { AdminWorkspace } from './ControlPanel';
 import { usePortalContent } from './PortalProvider';
 import { ExamPinsPage, ServiceOrdersPage, VtuPage } from './ServiceDirectory';
+import { WalletPage } from './Wallet';
 import './workspace-navigation.css';
+import './wallet.css';
 
 const links = [
   { route: 'overview', label: 'Dashboard', icon: 'grid' },
@@ -159,8 +161,7 @@ export default function App() {
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
-  else if (section === 'wallet') content = <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Wallet</h1><p>Wallet details for your student account.</p></div>
-    <section className="panel service-detail"><span className="service-link-icon"><Icon name="briefcase" size={24}/></span><h2>Wallet not connected</h2><p>Balances and funding are unavailable until a wallet provider is connected.</p></section></div>;
+  else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'session' && route.split('/')[1]) content = <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'result' && route.split('/')[1]) content = <ResultPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else content = <Dashboard history={history} queued={queued} auth={auth} onExam={selectExam} onAuth={openAuth}/>;

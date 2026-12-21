@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, messageOf } from './api';
+import type { AuthState } from './types';
+import { Icon } from './visuals';
+
+type Bank = { bankCode: string; bankName: string };
+type Account = { account_number?: string; account_name?: string; bank_name?: string; accountNumber?: string; accountName?: string; bankName?: string };
+type Tx = { id: string; kind: string; status: string; amountKobo: number; reference: string; description?: string | null; createdAt: string; details?: unknown };
+type Overview = { balanceKobo: number; accounts: Account[]; transactions: Tx[]; katpayConfigured: boolean };
+const naira = (kobo: number) => '₦' + (kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function detailsOf(value: unknown) { return value && typeof value === 'object' ? value as Record<string, unknown> : {}; }
+
+export function WalletPage({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
+  const [data, setData] = useState<Overview | null>(null);
+  const [banks, setBanks] = useState<Bank[]>([]);
+  const [amount, setAmount] = useState('1000');
+  const [transfer, setTransfer] = useState({ amount: '1000', bankCode: '', accountNumber: '', accountName: '' });
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const token = auth?.token;
+  const load = useCallback(async () => {
+    if (!token) return;
+    setError('');
+    try {
+      const overview = await api<Overview>('/wallet', { token });
+      setData(overview);
+      const bankList = overview.katpayConfigured ? await api<Bank[]>('/wallet/banks', { token }).catch(() => []) : [];
+      setBanks(bankList);
+      if (bankList.length) setTransfer(old => ({ ...old, bankCode: old.bankCode || bankList[0].bankCode }));
+    } catch (e) { setError(messageOf(e)); }
+  }, [token]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function startFunding(event: React.FormEvent) {
+    event.preventDefault(); if (!token) return;
+    setBusy('fund'); setError(''); setNotice('');
+    try {
+      const tx = await api<Tx>('/wallet/fund', { token, method: 'POST', body: { amountNaira: Number(amount) } });
+      const response = detailsOf(tx.details); const payload = detailsOf(response.data); const checkout = payload.checkout_url;
+      if (typeof checkout === 'string') window.location.assign(checkout);
+      else { setNotice('Transfer request created. Use the account details shown and then verify the payment below.'); await load(); }
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
+  async function verify(reference: string) {
+    if (!token) return; setBusy(reference); setError(''); setNotice('');
+    try {
+      const tx = await api<Tx>('/wallet/fund/' + encodeURIComponent(reference) + '/verify', { token, method: 'POST' });
+      setNotice(tx.status === 'COMPLETED' ? 'Payment confirmed and wallet credited.' : 'Payment status: ' + tx.status.toLowerCase() + '.'); await load();
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
+  async function sendTransfer(event: React.FormEvent) {
+    event.preventDefault(); if (!token) return;
+    if (!window.confirm(`Transfer ₦${Number(transfer.amount).toLocaleString()} to ${transfer.accountName} (${transfer.accountNumber})?`)) return;
+    setBusy('transfer'); setError(''); setNotice('');
+    try {
+      const tx = await api<Tx>('/wallet/transfers', { token, method: 'POST', body: {
+        amountKobo: Number(transfer.amount) * 100, bankCode: transfer.bankCode,
+        accountNumber: transfer.accountNumber, accountName: transfer.accountName,
+      } });
+      setNotice('Transfer submitted. Current status: ' + tx.status.toLowerCase() + '.'); await load();
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
+  async function refreshTransfer(reference: string) {
+    if (!token) return; setBusy(reference); setError('');
+    try { const tx = await api<Tx>('/wallet/transfers/' + encodeURIComponent(reference) + '/refresh', { token, method: 'POST' });
+      setNotice('Transfer status: ' + tx.status.toLowerCase() + '.'); await load();
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
+  if (!auth) return <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Your wallet</h1><p>Sign in to view your balance, fund your account and make bank transfers.</p></div><section className="panel service-detail"><h2>Sign in to continue</h2><button className="button primary" onClick={onAuth}>Sign in</button></section></div>;
+
+  return <div className="content-page wallet-page">
+    <div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Wallet</h1><p>Manage your balance, receive transfers and send money to a bank account.</p></div>
+    {error && <div className="banner error" role="alert">{error}<button className="text-button" onClick={() => void load()}>Retry</button></div>}
+    {notice && <div className="banner" role="status">{notice}</div>}
+    <section className="wallet-balance"><span className="eyebrow">AVAILABLE BALANCE</span><strong>{naira(data?.balanceKobo || 0)}</strong><span>Kindness CBT student wallet</span><button className="button secondary" onClick={() => void load()} disabled={!!busy}><Icon name="refresh" size={16}/> Refresh</button></section>
+    {!data?.katpayConfigured && <div className="banner">KatPay is not configured yet. Add the merchant credentials to the Railway API service to enable funding and bank transfers.</div>}
+    <div className="wallet-grid">
+      <section className="panel wallet-panel"><div className="section-heading"><div><span className="eyebrow">ADD MONEY</span><h2>Fund wallet</h2></div><Icon name="cloud" size={22}/></div>
+        <p>Choose an amount and complete a secure KatPay bank transfer.</p>
+        <form onSubmit={startFunding} className="wallet-form"><label>Amount (₦)<input type="number" min="100" max="10000000" step="1" required value={amount} onChange={e => setAmount(e.target.value)}/></label>
+          <button className="button primary" disabled={busy === 'fund' || !data?.katpayConfigured}>{busy === 'fund' ? 'Preparing transfer…' : 'Continue to payment'} <Icon name="arrow" size={16}/></button></form>
+      </section>
+      <section className="panel wallet-panel"><div className="section-heading"><div><span className="eyebrow">SEND MONEY</span><h2>Bank transfer</h2></div><Icon name="briefcase" size={22}/></div>
+        <form onSubmit={sendTransfer} className="wallet-form"><label>Amount (₦)<input type="number" min="100" step="1" required value={transfer.amount} onChange={e => setTransfer({ ...transfer, amount: e.target.value })}/></label>
+          <label>Bank<select required value={transfer.bankCode} onChange={e => setTransfer({ ...transfer, bankCode: e.target.value })}>{banks.map(b => <option key={b.bankCode} value={b.bankCode}>{b.bankName}</option>)}</select></label>
+          <label>Account number<input inputMode="numeric" pattern="[0-9]{10}" maxLength={10} required value={transfer.accountNumber} onChange={e => setTransfer({ ...transfer, accountNumber: e.target.value })}/></label>
+          <label>Account name<input minLength={3} required value={transfer.accountName} onChange={e => setTransfer({ ...transfer, accountName: e.target.value })}/></label>
+          <button className="button primary" disabled={busy === 'transfer' || !data?.katpayConfigured || !banks.length}>{busy === 'transfer' ? 'Submitting…' : 'Transfer to bank'} <Icon name="arrow" size={16}/></button></form>
+      </section>
+    </div>
+    <section className="panel wallet-panel"><div className="section-heading"><div><span className="eyebrow">RECEIVE MONEY</span><h2>Your account numbers</h2></div><Icon name="briefcase" size={22}/></div>
+      <p>Send a bank transfer to one of these accounts. KatPay creates these accounts for your profile.</p>
+      {data?.accounts.length ? <div className="wallet-accounts">{data.accounts.map((a, i) => { const number = a.account_number || a.accountNumber; return <article key={(number || '') + i}><div><strong>{a.bank_name || a.bankName || 'KatPay account'}</strong><span>{a.account_name || a.accountName || auth.user.name}</span><b>{number || 'Unavailable'}</b></div><button className="button secondary" onClick={() => number && void navigator.clipboard.writeText(number)}>Copy account number</button></article>; })}</div> : <div className="wallet-empty">{data?.katpayConfigured ? 'Add an email and phone number to your profile so KatPay can create account numbers.' : 'Account numbers will appear here after KatPay is configured.'}</div>}
+      <small className="wallet-note">Payments made to these permanent account numbers are not automatically credited until KatPay provides a transaction lookup route or an approved callback processing flow. Use Fund wallet for automatic verification.</small>
+    </section>
+    <section className="panel wallet-panel"><div className="section-heading"><div><span className="eyebrow">ACTIVITY</span><h2>Recent transactions</h2></div></div>
+      {!data?.transactions.length ? <div className="wallet-empty">No wallet transactions yet.</div> : <div className="wallet-transactions">{data.transactions.map(tx => <article key={tx.id}><div><strong>{tx.description || (tx.kind === 'FUNDING' ? 'Wallet funding' : 'Bank transfer')}</strong><span>{new Date(tx.createdAt).toLocaleString()} · {tx.status}</span></div><b className={tx.kind === 'FUNDING' ? 'credit' : ''}>{tx.kind === 'FUNDING' ? '+' : '−'}{naira(tx.amountKobo)}</b>
+        {tx.kind === 'FUNDING' && ['PENDING', 'PROCESSING', 'REVIEW'].includes(tx.status) && <button className="text-button" disabled={busy === tx.reference} onClick={() => void verify(tx.reference)}>{busy === tx.reference ? 'Checking…' : 'Verify payment'}</button>}
+        {tx.kind === 'PAYOUT' && ['PENDING', 'PROCESSING', 'REVIEW'].includes(tx.status) && <button className="text-button" disabled={busy === tx.reference} onClick={() => void refreshTransfer(tx.reference)}>{busy === tx.reference ? 'Checking…' : 'Refresh status'}</button>}
+      </article>)}</div>}
+    </section>
+  </div>;
+}
