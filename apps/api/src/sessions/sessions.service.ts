@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { QuestionStatus, SessionMode, SessionStatus } from '@prisma/client';
 import { shuffle } from '../common/shuffle';
+import { STARTER_SOURCE } from '../common/starter-source';
 import { PrismaService } from '../prisma/prisma.service';
 import { EXAM_RULES } from './exam-rules';
 import { readSnapshot, storedSnapshot } from './session-snapshot';
@@ -62,7 +63,7 @@ export class SessionsService {
     );
     const questions = await this.prisma.question.findMany({
       where: { id: { in: rows.map((r) => r.questionId) } },
-      select: { id: true, stem: true, imageUrl: true, explanation: true, options: { orderBy: { label: 'asc' }, select: { label: true, text: true, isCorrect: true } } },
+      select: { id: true, stem: true, imageUrl: true, explanation: true, source: true, options: { orderBy: { label: 'asc' }, select: { label: true, text: true, isCorrect: true } } },
     });
     const byId = new Map(questions.map((q) => [q.id, q]));
     const session = await this.prisma.examSession.create({
@@ -87,7 +88,7 @@ export class SessionsService {
         name: p.subject.name,
         questions: p.ids.map((id) => {
           const q = byId.get(id);
-          return { id, position: posOf.get(id), stem: q.stem, imageUrl: q.imageUrl, options: q.options.map(({ label, text }) => ({ label, text })) };
+          return { id, position: posOf.get(id), stem: q.stem, imageUrl: q.imageUrl, ...(q.source === STARTER_SOURCE ? { isStarter: true } : {}), options: q.options.map(({ label, text }) => ({ label, text })) };
         }),
       })),
     };
@@ -156,9 +157,9 @@ export class SessionsService {
       if (!subjects.has(row.subjectId)) {
         subjects.set(row.subjectId, { code: row.subject.code, name: row.subject.name, questions: [] });
       }
-      const { stem, imageUrl, options } = readSnapshot(row.snapshot, row.question);
+      const { stem, imageUrl, options, source } = readSnapshot(row.snapshot, row.question);
       subjects.get(row.subjectId).questions.push({
-        id: row.questionId, stem, imageUrl, options: options.map(({ label, text }) => ({ label, text })), position: row.position,
+        id: row.questionId, stem, imageUrl, ...(source === STARTER_SOURCE ? { isStarter: true } : {}), options: options.map(({ label, text }) => ({ label, text })), position: row.position,
       });
     }
     return {

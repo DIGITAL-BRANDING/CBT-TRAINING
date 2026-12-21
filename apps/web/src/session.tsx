@@ -75,7 +75,7 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
     {saved.syncError && <p className="notice">{saved.syncError}</p>}
     {saved.pendingSubmit && <div className="notice"><strong>Submission queued.</strong> Your work will be submitted when the connection returns. <button className="text-button" onClick={() => { void syncQueue(auth).then(issue => { if (issue) setError(issue); }); }}>Retry sync</button></div>}
     <div className="session-layout"><div className="panel question-panel">
-      <div className="question-meta"><span>{q.subject}</span><span>Question {index + 1} of {questions.length}</span></div>
+      <div className="question-meta"><span>{q.subject}{q.isStarter ? ' · Starter practice' : ''}</span><span>Question {index + 1} of {questions.length}</span></div>
       <h2>{q.stem}</h2>
       {q.imageUrl && <img className="question-image" src={q.imageUrl} alt="Question illustration"/>}
       <div className="options">{q.options.map(o => <button key={o.label} disabled={locked} aria-pressed={answer?.optionLabel === o.label} className={'option ' + (answer?.optionLabel === o.label ? 'chosen' : '')} onClick={() => { void change(q.id, { optionLabel: o.label }); }}><b>{o.label}</b>{o.text}</button>)}</div>

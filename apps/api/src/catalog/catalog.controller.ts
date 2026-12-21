@@ -1,5 +1,6 @@
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { QuestionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 @ApiTags('catalog')
@@ -9,11 +10,17 @@ export class CatalogController {
 
   /** Exam bodies with their subjects (drives the subject pickers in every client). */
   @Get('exam-bodies')
-  examBodies() {
-    return this.prisma.examBody.findMany({
+  async examBodies() {
+    const bodies = await this.prisma.examBody.findMany({
       orderBy: { code: 'asc' },
-      select: { id: true, code: true, name: true, subjects: { orderBy: { name: 'asc' }, select: { id: true, code: true, name: true } } },
+      select: { id: true, code: true, name: true, subjects: { orderBy: { name: 'asc' }, select: {
+        id: true, code: true, name: true, tracks: true,
+        _count: { select: { questions: { where: { status: QuestionStatus.PUBLISHED } } } },
+      } } },
     });
+    return bodies.map(body => ({ ...body, subjects: body.subjects.map(({ _count, ...subject }) => ({
+      ...subject, questionCount: _count.questions,
+    })) }));
   }
 
   @Get('subjects/:id/topics')

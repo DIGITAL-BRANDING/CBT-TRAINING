@@ -4,6 +4,7 @@ import { BankPage, Dashboard, navigate, PracticePage, ResultsPage } from './page
 import { ResultPage, SessionPage } from './session';
 import { listSessions, metaGet, metaPut, queueCount, requestSubmit, syncQueue } from './storage';
 import type { AuthState, ExamBody, HistoryItem, SavedSession } from './types';
+import type { PracticePreset } from './study-areas';
 import { AuthDialog } from './ui';
 import { BrandMark, Icon } from './visuals';
 import Landing from './landing';
@@ -16,7 +17,7 @@ const links = [
 ];
 function routeFromHash() {
   const route = window.location.hash.replace(/^#\/?/, '');
-  return !route || ['exam-boards', 'how-it-works', 'offline-study'].includes(route) ? 'landing' : route;
+  return !route || ['exam-boards', 'study-areas', 'popular-subjects', 'how-it-works', 'offline-study'].includes(route) ? 'landing' : route;
 }
 function localHistory(s: SavedSession): HistoryItem {
   return { id: s.session.sessionId, mode: s.session.mode, status: s.result ? 'SUBMITTED' : 'IN_PROGRESS',
@@ -35,6 +36,7 @@ export default function App() {
   const [catalog, setCatalog] = useState<ExamBody[]>([]);
   const [catalogError, setCatalogError] = useState('');
   const [selectedExam, setSelectedExam] = useState('JAMB');
+  const [practicePreset, setPracticePreset] = useState<PracticePreset | null>(null);
   const [serverHistory, setServerHistory] = useState<HistoryItem[]>([]);
   const [locals, setLocals] = useState<SavedSession[]>([]);
   const [queued, setQueued] = useState(0);
@@ -104,7 +106,10 @@ export default function App() {
     setAuthDestination(null);
   }
   function signOut() { writeAuth(null); setAuth(null); setAccountOpen(false); navigate(''); }
-  function selectExam(code: string) { setSelectedExam(code); navigate('practice'); }
+  function selectExam(code: string, preset: PracticePreset | null = null) {
+    setSelectedExam(code); setPracticePreset(preset); navigate('practice');
+  }
+  function changeExam(code: string) { setSelectedExam(code); setPracticePreset(null); }
   const section = route.split('/')[0];
   const active = section === 'session' ? 'practice' : section === 'result' ? 'results' : section;
   const title = section === 'session' ? 'Session workspace' : section === 'result' ? 'Session result' : links.find(l => l.route === section)?.label || 'Overview';
@@ -114,11 +119,11 @@ export default function App() {
   const openAuth = () => openAuthMode('login', null);
   if (section === 'landing') return <>
     <Landing signedIn={!!auth} onStart={() => openAuthMode('register', 'practice')} onSignIn={() => openAuthMode('login', 'overview')}
-      onWorkspace={() => navigate('overview')} onExam={selectExam}/>
+      onWorkspace={() => navigate('overview')} onExam={selectExam} onPractice={selectExam}/>
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </>;
   let content;
-  if (section === 'practice') content = <PracticePage catalog={catalog} selectedExam={selectedExam} setSelectedExam={setSelectedExam} auth={auth} onAuth={openAuth}/>;
+  if (section === 'practice') content = <PracticePage catalog={catalog} selectedExam={selectedExam} setSelectedExam={changeExam} preset={practicePreset} auth={auth} onAuth={openAuth}/>;
   else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
   else if (section === 'session' && route.split('/')[1]) content = <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;

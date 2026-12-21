@@ -9,6 +9,10 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
 const { SessionsService } = require('../dist/sessions/sessions.service.js');
+const { CatalogController } = require('../dist/catalog/catalog.controller.js');
+const { QuestionsService } = require('../dist/questions/questions.service.js');
+require('ts-node/register/transpile-only');
+const { seedStudySamples } = require('../prisma/study-samples.ts');
 
 async function freePort() {
   const listener = createServer();
@@ -62,6 +66,32 @@ test('a session keeps its original marking data through sync, replay and submiss
     assert.equal(result.totalScore, 400);
     assert.equal(result.review.find(r => r.questionId === questionIds[0]).stem, 'Original ENG');
     assert.equal((await service.submit(user.id, session.sessionId, {})).totalScore, 400);
+
+    const waec = await prisma.examBody.findUniqueOrThrow({ where: { code: 'WAEC' } });
+    const waecSubjects = await prisma.subject.findMany({ where: { examBodyId: waec.id } });
+    const subject = code => waecSubjects.find(s => s.code === code);
+    for (const code of ['ENG', 'PHY', 'TDR', 'ACC']) {
+      await prisma.question.create({ data: { subjectId: subject(code).id, stem: 'Practice ' + code,
+        fingerprint: 'waec-' + code, status: 'PUBLISHED' } });
+    }
+    await prisma.question.create({ data: { subjectId: subject('PHY').id, stem: 'Draft question', fingerprint: 'waec-draft', status: 'DRAFT' } });
+    const catalog = await new CatalogController(prisma).examBodies();
+    assert.equal(catalog.find(b => b.code === 'WAEC').subjects.find(s => s.code === 'PHY').questionCount, 1);
+    const questions = new QuestionsService(prisma);
+    const science = await questions.list({ exam: 'WAEC', area: 'SCIENCE' });
+    assert.deepEqual(science.items.map(q => q.subject.code).sort(), ['ENG', 'PHY', 'TDR']);
+    const technical = await questions.list({ exam: 'WAEC', area: 'TECHNICAL' });
+    assert.deepEqual(technical.items.map(q => q.subject.code).sort(), ['ENG', 'TDR']);
+    const commerce = await questions.list({ exam: 'WAEC', area: 'COMMERCE', subject: 'ACC' });
+    assert.deepEqual(commerce.items.map(q => q.subject.code), ['ACC']);
+    assert.ok(await seedStudySamples(prisma) > 0);
+    assert.equal(await seedStudySamples(prisma), 0);
+    const biology = await questions.list({ exam: 'WAEC', area: 'SCIENCE', subject: 'BIO' });
+    assert.equal(biology.items[0].isStarter, true);
+    const starter = await service.start(user.id, { exam: 'WAEC', mode: 'PRACTICE', subjects: ['BIO'], perSubject: 1, durationMinutes: 10 });
+    assert.equal(starter.subjects[0].questions[0].isStarter, true);
+    assert.equal((await service.resume(user.id, starter.sessionId)).subjects[0].questions[0].isStarter, true);
+    assert.equal((await questions.list({ exam: 'WAEC', subject: 'PHY' })).total, 1);
   } finally {
     if (prisma) await prisma.$disconnect();
     if (socket) await socket.stop();

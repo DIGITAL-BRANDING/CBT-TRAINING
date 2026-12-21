@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 
 const paths: Record<string, ReactNode> = {
+  external: <><path d="M13 5h6v6M19 5l-9 9"/><path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></>,
+  monitor: <><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></>,
+  phone: <><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></>,
+  home: <><path d="m3 11 9-8 9 8M5 10v10h14V10"/><path d="M9 20v-7h6v7"/></>,
+  help: <><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.7 2.7 0 0 1 5.3.7c0 1.8-2.8 2.2-2.8 4.2M12 17h.01"/></>,
+  flask: <><path d="M9 3h6M10 3v7l-6 9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2l-6-9V3M7 15h10"/></>,
+  briefcase: <><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2"/></>,
+  tool: <><path d="M14 6a5 5 0 0 0-6 6L3.5 17a2.5 2.5 0 0 0 3.5 3.5l5-4.5a5 5 0 0 0 6-6l-3 3-3-3z"/></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
   clipboard: <><path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="5" rx="1.5"/><path d="M8 12h8M8 16h6"/></>,
   book: <><path d="M12 6.5C9 4.5 5.5 4 3 5v13c3-1 6.5-.5 9 1.5 2.5-2 6-2.5 9-1.5V5c-2.5-1-6-.5-9 1.5z"/><path d="M12 6.5v13"/></>,

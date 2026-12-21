@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, QuestionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { QueryQuestionsDto } from './questions.dto';
+import { STARTER_SOURCE } from '../common/starter-source';
 
 @Injectable()
 export class QuestionsService {
@@ -19,6 +20,10 @@ export class QuestionsService {
       subject: {
         ...(q.subject ? { code: q.subject.toUpperCase() } : {}),
         ...(q.exam ? { examBody: { code: q.exam.toUpperCase() } } : {}),
+        ...(q.area ? { OR: [
+          { tracks: { has: 'GENERAL' } },
+          q.area === 'OTHER' ? { tracks: { isEmpty: true } } : { tracks: { has: q.area } },
+        ] } : {}),
       },
     };
     const [total, items] = await this.prisma.$transaction([
@@ -29,14 +34,14 @@ export class QuestionsService {
         skip: (page - 1) * limit,
         take: limit,
         select: {
-          id: true, year: true, stem: true, imageUrl: true, difficulty: true,
+          id: true, year: true, stem: true, imageUrl: true, difficulty: true, source: true,
           subject: { select: { code: true, name: true } },
           topic: { select: { id: true, name: true } },
           options: { orderBy: { label: 'asc' }, select: { label: true, text: true } },
         },
       }),
     ]);
-    return { items, page, limit, total };
+    return { items: items.map(({ source, ...item }) => ({ ...item, ...(source === STARTER_SOURCE ? { isStarter: true } : {}) })), page, limit, total };
   }
 
   async check(id: string, label: string) {

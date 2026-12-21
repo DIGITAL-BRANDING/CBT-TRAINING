@@ -4,6 +4,7 @@ export interface QuestionSnapshot {
   stem: string;
   imageUrl: string | null;
   explanation: string | null;
+  source?: string | null;
   options: { label: string; text: string; isCorrect: boolean }[];
 }
 
@@ -12,6 +13,7 @@ export function snapshotOf(question: QuestionSnapshot): QuestionSnapshot {
     stem: question.stem,
     imageUrl: question.imageUrl,
     explanation: question.explanation,
+    ...(question.source !== undefined ? { source: question.source } : {}),
     options: question.options.map(({ label, text, isCorrect }) => ({ label, text, isCorrect })),
   };
 }

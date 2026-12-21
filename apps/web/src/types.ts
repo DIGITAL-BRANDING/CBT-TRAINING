@@ -1,10 +1,11 @@
 export type Mode = 'PRACTICE' | 'EXAM';
 export interface User { id: string; name: string; email: string | null; phone: string | null; role: string }
 export interface AuthState { token: string; user: User }
-export interface Subject { id: string; code: string; name: string }
+export type StudyTrack = 'GENERAL' | 'SCIENCE' | 'ARTS' | 'COMMERCE' | 'TECHNICAL' | 'VOCATIONAL';
+export interface Subject { id: string; code: string; name: string; tracks?: StudyTrack[]; questionCount?: number }
 export interface ExamBody { id: string; code: string; name: string; subjects: Subject[] }
 export interface Option { label: string; text: string }
-export interface Question { id: string; position: number; stem: string; imageUrl: string | null; options: Option[] }
+export interface Question { id: string; position: number; stem: string; imageUrl: string | null; options: Option[]; isStarter?: boolean }
 export interface SessionSubject { code: string; name: string; questions: Question[] }
 export interface Session { sessionId: string; exam: string; mode: Mode; startedAt: string; deadline: string; durationSec: number; subjects: SessionSubject[] }
 export interface Answer { questionId: string; optionLabel: string | null; flagged: boolean; clientUpdatedAt: string }

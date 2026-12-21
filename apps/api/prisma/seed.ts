@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AppModule } from '../src/app.module';
 import { ImportService } from '../src/import/import.service';
+import { seedStudySamples } from './study-samples';
 
 const prisma = new PrismaClient();
 
@@ -48,4 +49,7 @@ async function main() {
   if (password === 'ChangeMe123!') console.warn('WARNING: default admin password in use. Change it before deploying.');
 }
 
-main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());
+const task = process.argv.includes('--study-samples-only')
+  ? seedStudySamples(prisma).then(count => console.log('Added ' + count + ' original starter practice questions.'))
+  : main();
+task.catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => prisma.$disconnect());

@@ -65,6 +65,8 @@ The development client connects to `http://localhost:3000/v1`. Copy `apps/web/.e
 
 The public landing page is at the root URL. The student dashboard is available at `/#/overview`.
 
+WAEC and NECO students can browse subjects by study area. See [Study areas](docs/STUDY_AREAS.md) for the catalogue migration, optional starter questions and deployment order.
+
 The PWA stores downloaded sessions and queued answers in IndexedDB. It retries sync when the app is open and connectivity returns. Starting a session and signing in require a connection. Clearing browser storage removes locally queued work.
 
 See [Cloudflare Pages deployment](docs/DEPLOY_CLOUDFLARE.md) and [Railway deployment](docs/DEPLOY_RAILWAY.md).

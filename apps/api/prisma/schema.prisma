@@ -36,6 +36,15 @@ enum SessionStatus {
   SUBMITTED
 }
 
+enum StudyTrack {
+  GENERAL
+  SCIENCE
+  ARTS
+  COMMERCE
+  TECHNICAL
+  VOCATIONAL
+}
+
 model User {
   id           String        @id @default(uuid())
   name         String
@@ -61,6 +70,7 @@ model Subject {
   examBodyId String
   code      String            // ENG, MTH, PHY ...
   name      String
+  tracks    StudyTrack[]      @default([])
   examBody  ExamBody          @relation(fields: [examBodyId], references: [id])
   topics    Topic[]
   questions Question[]
