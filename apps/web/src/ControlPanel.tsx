@@ -19,7 +19,7 @@ const tabs = [
   { id: 'settings', label: 'Portal settings', icon: 'tool' },
 ] as const;
 type Tab = typeof tabs[number]['id'];
-type ServiceOrder = { id: string; kind: string; status: string; details: Record<string, string | number | null>; createdAt: string; paymentReference?: string | null; paidAmountKobo?: number | null; providerReference?: string | null; user: { name: string; email?: string | null; phone?: string | null } };
+type ServiceOrder = { id: string; kind: string; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; user: { name: string; email?: string | null; phone?: string | null } };
 type Group = Exclude<keyof PortalContent, 'version'>;
 
 function TextField({ label, value, onChange, max = 240, multiline = false, hint }: {
@@ -96,7 +96,6 @@ export function AdminWorkspace({ auth, onAuth, catalog }: { auth: AuthState | nu
   const [error, setError] = useState('');
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [orderError, setOrderError] = useState('');
-  const [paymentInputs, setPaymentInputs] = useState<Record<string, { reference: string; naira: string }>>({});
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
   async function refreshOrders() {
     if (!auth) return;
@@ -105,18 +104,6 @@ export function AdminWorkspace({ auth, onAuth, catalog }: { auth: AuthState | nu
     catch (e) { setOrderError(messageOf(e)); }
   }
   useEffect(() => { if (tab === 'orders') void refreshOrders(); }, [tab, auth?.token]);
-  async function handleOrder(id: string, action: 'confirm' | 'decline') {
-    if (!auth) { onAuth(); return; }
-    try {
-      const order = orders.find(item => item.id === id);
-      const values = paymentInputs[id];
-      const reference = values?.reference?.trim() || (order?.status === 'REVIEW' ? order.paymentReference || '' : '');
-      const naira = values?.naira ? Number(values.naira) : order?.status === 'REVIEW' ? (order.paidAmountKobo || 0) / 100 : 0;
-      if (action === 'confirm' && (!reference || naira <= 0)) throw new Error('Enter the verified payment reference and amount first.');
-      await api('/student-services/admin/orders/' + id + '/' + action, { token: auth.token, method: 'POST', ...(action === 'confirm' ? { body: { paymentReference: reference, paidAmountKobo: Math.round(naira * 100) } } : {}) });
-      await refreshOrders();
-    } catch (e) { setOrderError(messageOf(e)); }
-  }
   function update<K extends Group>(group: K, value: Partial<PortalContent[K]>) {
     setDraft(old => ({ ...old, [group]: { ...old[group], ...value } })); setMessage(''); setError('');
   }
@@ -180,17 +167,12 @@ export function AdminWorkspace({ auth, onAuth, catalog }: { auth: AuthState | nu
           <DirectoryEditor draft={draft} catalog={catalog} onChange={popular => setDraft(old => ({ ...old, popular }))}/>
         </>}
         {tab === 'questions' && <QuestionImports auth={auth} onAuth={onAuth}/>}
-        {tab === 'orders' && <PanelSection title="VTU and JAMB service orders" description="Review student requests. Confirm only after the payment has been checked against your payment provider.">
+        {tab === 'orders' && <PanelSection title="VTU and JAMB service orders" description="View live order statuses and provider references for student requests.">
           {orderError && <p className="error" role="alert">{orderError}</p>}
           {!auth ? <div className="notice">Sign in with an administrator or editor account to review service orders. <button className="text-button" onClick={onAuth}>Sign in</button></div> : !orders.length ? <p className="control-help">There are no service requests yet.</p> :
             <div className="admin-order-list">{orders.map(order => <article className="admin-order" key={order.id}>
               <div className="admin-order-heading"><div><strong>{order.kind} · {String(order.details.planName || order.details.service || order.details.network || '')}</strong><small>{order.user.name} · {order.user.phone || order.user.email || 'No contact'} · {new Date(order.createdAt).toLocaleString()}</small></div><span>{order.status.replaceAll('_', ' ')}</span></div>
               <p className="control-help">{order.kind === 'JAMB' ? [order.details.registrationNumber, order.details.candidateFullName, order.details.examYear].filter(Boolean).join(' · ') : [order.details.phone, order.details.amount ? '₦' + Number(order.details.amount).toLocaleString() : ''].filter(Boolean).join(' · ')}</p>
-              {order.status === 'AWAITING_PAYMENT' && <><div className="control-fields">
-                <TextField label="Verified payment reference" value={paymentInputs[order.id]?.reference || ''} onChange={reference => setPaymentInputs(old => ({ ...old, [order.id]: { ...old[order.id], reference } }))}/>
-                <TextField label="Amount paid (₦)" value={paymentInputs[order.id]?.naira || ''} onChange={naira => setPaymentInputs(old => ({ ...old, [order.id]: { ...old[order.id], naira } }))}/>
-              </div><div className="directory-actions"><button className="button primary" onClick={() => { void handleOrder(order.id, 'confirm'); }}>Confirm payment and send to K-Tech</button><button className="button secondary" onClick={() => { void handleOrder(order.id, 'decline'); }}>Decline request</button></div></>}
-              {order.status === 'REVIEW' && !order.providerReference && order.paymentReference && <div className="directory-actions"><button className="button primary" onClick={() => { void handleOrder(order.id, 'confirm'); }}>Retry K-Tech request</button></div>}
             </article>)}</div>}
           <button className="button secondary" onClick={() => { void refreshOrders(); }}>Refresh orders</button>
         </PanelSection>}
@@ -208,7 +190,7 @@ export function AdminWorkspace({ auth, onAuth, catalog }: { auth: AuthState | nu
             onChange={value => update('services', { checkBoards: { ...draft.services.checkBoards, [board]: value } })}/>)}</div>
           <Toggle label="Show JAMB services" checked={draft.services.showJamb} onChange={showJamb => update('services', { showJamb })}/>
           <Toggle label="Show VTU services" checked={draft.services.showVtu} onChange={showVtu => update('services', { showVtu })}/>
-          <p className="control-help">K-Tech airtime, data and JAMB requests enter the service order queue. Exam PIN sales and electricity need provider API details. Display prices do not set provider charges.</p>
+          <p className="control-help">K-Tech airtime, data and JAMB requests are sent directly. Result token endpoints are being mapped to the PIN cards. Display prices do not set provider charges.</p>
         </PanelSection>}
         {tab === 'dashboard' && <PanelSection title="Student dashboard" description="Edit the student workspace introduction and sections.">
           <TextField label="Dashboard headline" value={draft.dashboard.headline} max={100} onChange={headline => update('dashboard', { headline })}/>

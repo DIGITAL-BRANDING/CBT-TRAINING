@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { Prisma, ServiceOrder, ServiceOrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JambService, KtechService, Network, transactionInfo } from './ktech.service';
-import { ConfirmPaymentDto, CreateServiceOrderDto } from './student-services.dto';
+import { CreateServiceOrderDto } from './student-services.dto';
 
 type Details = Record<string, string | number | null>;
 
@@ -35,14 +35,21 @@ export class StudentServicesService {
   async create(userId: string, dto: CreateServiceOrderDto) {
     if (!this.ktech.configured) throw new ServiceUnavailableException('K-Tech is not configured.');
     const existing = await this.db.serviceOrder.findUnique({ where: { userId_clientRequestId: { userId, clientRequestId: dto.clientRequestId } } });
-    if (existing) return this.matchRequest(existing, dto);
+    if (existing) {
+      const match = this.matchRequest(existing, dto);
+      return match.status === 'REVIEW' && !match.providerReference ? this.send(match) : match;
+    }
     const details = await this.details(dto);
     try {
-      return await this.db.serviceOrder.create({ data: { userId, clientRequestId: dto.clientRequestId, kind: dto.kind, details } });
+      const order = await this.db.serviceOrder.create({ data: { userId, clientRequestId: dto.clientRequestId, kind: dto.kind, details, status: 'PROCESSING' } });
+      return this.send(order);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const duplicate = await this.db.serviceOrder.findUnique({ where: { userId_clientRequestId: { userId, clientRequestId: dto.clientRequestId } } });
-        if (duplicate) return this.matchRequest(duplicate, dto);
+        if (duplicate) {
+          const match = this.matchRequest(duplicate, dto);
+          return match.status === 'REVIEW' && !match.providerReference ? this.send(match) : match;
+        }
       }
       throw error;
     }
@@ -69,37 +76,28 @@ export class StudentServicesService {
     return order;
   }
 
-  async confirmAndSend(id: string, payment: ConfirmPaymentDto) {
-    if (!this.ktech.fulfilmentEnabled) throw new ServiceUnavailableException('K-Tech fulfilment is disabled.');
-    const order = await this.order(id);
-    const retry = order.status === 'REVIEW' && !order.providerReference && !!order.paymentReference;
-    if (order.status !== 'AWAITING_PAYMENT' && !retry) throw new ConflictException('This order has already been handled.');
+  private async send(order: ServiceOrder) {
     const d = order.details as Details;
-    if (order.kind === 'DATA') {
-      const plan = (await this.ktech.plans(d.network as Network)).find(p => p.id === d.planId);
-      if (!plan || plan.price !== d.supplierPrice) throw new ConflictException('The data plan changed. Review the order before sending.');
-    }
-    try {
-      const claimed = await this.db.serviceOrder.updateMany({ where: { id, status: retry ? 'REVIEW' : 'AWAITING_PAYMENT' }, data: {
-        status: 'PROCESSING', ...(retry ? {} : { paymentReference: payment.paymentReference.trim(), paidAmountKobo: payment.paidAmountKobo }),
-      } });
-      if (!claimed.count) throw new ConflictException('This order is already being processed.');
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('This payment reference has already been recorded.');
-      throw error;
-    }
+    const claimed = await this.db.serviceOrder.updateMany({ where: { id: order.id, status: 'REVIEW', providerReference: null }, data: { status: 'PROCESSING' } });
+    if (order.status === 'REVIEW' && !claimed.count) return this.order(order.id);
     try {
       const response = order.kind === 'DATA'
-        ? await this.ktech.purchaseData(id, d.network as Network, d.planId as string, d.phone as string)
+        ? await this.ktech.purchaseData(order.id, d.network as Network, d.planId as string, d.phone as string)
         : order.kind === 'AIRTIME'
-          ? await this.ktech.purchaseAirtime(id, d.network as Network, d.phone as string, d.amount as number)
-          : await this.ktech.submitJamb(id, d.service as JambService, d.registrationNumber as string, d.candidateFullName as string, d.examYear as number);
+          ? await this.ktech.purchaseAirtime(order.id, d.network as Network, d.phone as string, d.amount as number)
+          : await this.ktech.submitJamb(order.id, d.service as JambService, d.registrationNumber as string, d.candidateFullName as string, d.examYear as number);
       const info = transactionInfo(response, order.kind === 'JAMB');
-      return await this.db.serviceOrder.update({ where: { id }, data: { status: info.status, providerReference: info.reference, providerStatus: info.providerStatus } });
+      return await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: info.status, providerReference: info.reference, providerStatus: info.providerStatus } });
     } catch {
       // An interrupted response can still mean the provider accepted the order.
-      return this.db.serviceOrder.update({ where: { id }, data: { status: 'REVIEW' } });
+      return this.db.serviceOrder.update({ where: { id: order.id }, data: { status: 'REVIEW' } });
     }
+  }
+
+  async retry(id: string, userId: string) {
+    const order = await this.order(id, userId);
+    if (order.status !== 'REVIEW' || order.providerReference) return order;
+    return this.send(order);
   }
 
   async refresh(id: string, userId?: string) {
@@ -112,10 +110,4 @@ export class StudentServicesService {
     return this.db.serviceOrder.update({ where: { id }, data: { status, providerStatus: info.providerStatus || order.providerStatus } });
   }
 
-  async decline(id: string) {
-    await this.order(id);
-    const result = await this.db.serviceOrder.updateMany({ where: { id, status: 'AWAITING_PAYMENT' }, data: { status: 'DECLINED' } });
-    if (!result.count) throw new ConflictException('Only an unpaid request can be declined here.');
-    return this.order(id);
-  }
 }

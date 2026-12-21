@@ -26,7 +26,7 @@ export function ExamPinsPage() {
   const boards = tokenBoards.filter(board => services.showTokens && services.tokens[board].visible);
   return <div className="content-page directory-page">
     <div className="page-title"><span className="eyebrow">EXAM SERVICES</span><h1>Buy exam PINs</h1><p>Explore result checking PINs for WAEC, NECO, NABTEB and NBAIS.</p></div>
-    <p className="notice">PIN checkout is awaiting K-Tech’s exam PIN API details.</p>
+    <p className="notice">K-Tech offers result checking tokens. Direct token checkout is being connected to its latest API.</p>
     {boards.length ? <div className="pin-grid">{boards.map(board => <article className="pin-card" key={board}>
       <div className="pin-art"><img src={'/images/results/' + board.toLowerCase() + '-card.png'} alt={board + ' result checker sample'} loading="lazy"/><span className="pin-art-icon"><Icon name="clipboard" size={20}/></span></div>
       <div className="pin-card-body"><div className="pin-card-title"><BoardLogo board={board}/><h2>{board} result checker</h2></div>
@@ -66,7 +66,7 @@ function VtuOrderForm({ category, auth, onAuth }: { category: string; auth: Auth
     try {
       const payload = category === 'data' ? { network, phone, planId } : { network, phone, amount: Number(amount) };
       const order = await api<Order>('/student-services/orders', { token: auth.token, method: 'POST', body: { clientRequestId: crypto.randomUUID(), kind: category === 'data' ? 'DATA' : 'AIRTIME', ...payload } });
-      setMessage('Your request is recorded. Check My service orders for its status.'); setPhone(''); setAmount(''); setPlanId('');
+      setMessage('Your request was sent to K-Tech. Check My service orders for its status.'); setPhone(''); setAmount(''); setPlanId('');
       window.dispatchEvent(new Event('kindness-service-orders'));
       return order;
     } catch (e) { setError(messageOf(e)); }
@@ -81,7 +81,7 @@ function VtuOrderForm({ category, auth, onAuth }: { category: string; auth: Auth
     </select></label> : <label className="control-field">Amount in naira<input type="number" min="50" max="500000" step="1" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} required/></label>}
     <OrderNotice message={message} error={error}/>
     <button className="button primary" disabled={busy || (category === 'data' && !plans.length)}>{busy ? 'Sending request…' : auth ? 'Request ' + (category === 'data' ? 'data' : 'airtime') : 'Sign in to continue'} <Icon name="arrow" size={16}/></button>
-    <small>The order is queued for payment review before K-Tech processes it.</small>
+    <small>K-Tech processes the request directly using the partner wallet.</small>
   </form>;
 }
 
@@ -126,7 +126,7 @@ export function JambOrderForm({ auth, onAuth }: { auth: AuthState | null; onAuth
       await api<Order>('/student-services/orders', { token: auth.token, method: 'POST', body: {
         clientRequestId: crypto.randomUUID(), kind: 'JAMB', service, registrationNumber, candidateFullName, examYear: Number(examYear),
       } });
-      setMessage('Your JAMB service request is recorded for review. Check My service orders for updates.');
+      setMessage('Your JAMB service request was sent to K-Tech. Check My service orders for updates.');
       setRegistrationNumber(''); setCandidateFullName(''); window.dispatchEvent(new Event('kindness-service-orders'));
     } catch (e) { setError(messageOf(e)); }
     finally { setBusy(false); }
@@ -138,7 +138,7 @@ export function JambOrderForm({ auth, onAuth }: { auth: AuthState | null; onAuth
     <label className="control-field">Exam year<input type="number" min="1990" max={new Date().getFullYear() + 1} value={examYear} onChange={e => setExamYear(e.target.value)} required/></label>
     <OrderNotice message={message} error={error}/>
     <button className="button primary" disabled={busy}>{busy ? 'Sending request…' : auth ? 'Request JAMB service' : 'Sign in to continue'} <Icon name="arrow" size={16}/></button>
-    <small>JAMB requests are handled manually by the provider and may remain pending.</small>
+    <small>K-Tech handles JAMB requests manually. The provider may leave the order pending while it is processed.</small>
   </form>;
 }
 
@@ -159,7 +159,9 @@ export function ServiceOrdersPage({ auth, onAuth }: { auth: AuthState | null; on
     {loading && !orders.length ? <p className="notice">Loading service orders…</p> : !orders.length ? <div className="panel service-detail"><h2>No service orders yet</h2><p>Your VTU and JAMB requests will appear here.</p></div> :
       <div className="order-list">{orders.map(order => <article className="panel service-order" key={order.id}><div><span className="eyebrow">{order.kind}</span><h2>{String(order.details.planName || order.details.service || order.details.network || order.kind)}</h2>
         <p>{order.kind === 'JAMB' ? String(order.details.registrationNumber) : String(order.details.phone || '')}</p><small>{new Date(order.createdAt).toLocaleString()}</small></div>
-        <div className="order-status"><strong>{order.status.replaceAll('_', ' ')}</strong>{['PENDING', 'REVIEW'].includes(order.status) && <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/refresh', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Refresh status</button>}</div>
+        <div className="order-status"><strong>{order.status.replaceAll('_', ' ')}</strong>{order.status === 'REVIEW' && !order.providerReference
+          ? <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/retry', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Retry request</button>
+          : ['PENDING', 'REVIEW'].includes(order.status) && <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/refresh', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Refresh status</button>}</div>
       </article>)}</div>}
     <button className="button secondary" disabled={loading} onClick={() => { void refresh(); }}>Refresh orders</button>
   </div>;

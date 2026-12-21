@@ -31,7 +31,7 @@ export function transactionInfo(response: unknown, jamb = false) {
 @Injectable()
 export class KtechService {
   get configured() { return Boolean(process.env.KTECH_API_KEY?.trim()); }
-  get fulfilmentEnabled() { return this.configured && process.env.KTECH_FULFILLMENT_ENABLED === 'true'; }
+  get fulfilmentEnabled() { return this.configured; }
 
   private async request(path: string, body?: JsonObject, orderId?: string): Promise<unknown> {
     if (!this.configured) throw new ServiceUnavailableException('K-Tech is not configured.');

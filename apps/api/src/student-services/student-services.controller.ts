@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestj
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
-import { ConfirmPaymentDto, CreateServiceOrderDto } from './student-services.dto';
+import { CreateServiceOrderDto } from './student-services.dto';
 import { KtechService, NETWORKS } from './ktech.service';
 import { StudentServicesService } from './student-services.service';
 
@@ -32,12 +32,10 @@ export class StudentServicesController {
   @Post('orders/:id/refresh') @Auth()
   refresh(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.refresh(id, user.id); }
 
+  @Post('orders/:id/retry') @Auth()
+  retry(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.retry(id, user.id); }
+
   @Get('admin/orders') @Auth(Role.ADMIN, Role.EDITOR)
   allOrders() { return this.services.all(); }
 
-  @Post('admin/orders/:id/confirm') @Auth(Role.ADMIN, Role.EDITOR)
-  confirm(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ConfirmPaymentDto) { return this.services.confirmAndSend(id, dto); }
-
-  @Post('admin/orders/:id/decline') @Auth(Role.ADMIN, Role.EDITOR)
-  decline(@Param('id', ParseUUIDPipe) id: string) { return this.services.decline(id); }
 }
