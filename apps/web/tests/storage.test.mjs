@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } });
 globalThis.indexedDB = indexedDB;
 globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
-const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom' });
+const server = await createServer({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
 const storage = await server.ssrLoadModule('/src/storage.ts');
 after(async () => { await server.close(); });
 

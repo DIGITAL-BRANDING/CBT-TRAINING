@@ -9,7 +9,7 @@ async function files(dir) {
   const nested = await Promise.all(entries.map(e => e.isDirectory() ? files(join(dir, e.name)) : join(dir, e.name)));
   return nested.flat();
 }
-const paths = (await files(root)).filter(p => !p.endsWith('sw.js') && !p.endsWith('_redirects') && !p.endsWith('_routes.json'));
+const paths = (await files(root)).filter(p => !p.endsWith('sw.js') && !p.endsWith('_redirects') && !p.endsWith('_routes.json') && !p.endsWith('.assetsignore'));
 const hash = createHash('sha256');
 for (const path of paths) hash.update(await readFile(path));
 const version = hash.digest('hex').slice(0, 12);

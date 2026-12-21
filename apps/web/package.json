@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "node scripts/icons.mjs && tsc --noEmit && vite build && node scripts/build-sw.mjs",
     "preview": "vite preview",
+    "deploy": "wrangler deploy",
+    "deploy:check": "wrangler deploy --dry-run",
     "test": "node --test"
   },
   "dependencies": {
@@ -19,6 +21,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "fake-indexeddb": "^6.2.9",
     "typescript": "^5.5.4",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "wrangler": "^4.176.2"
   }
 }
