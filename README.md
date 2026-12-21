@@ -1,0 +1,88 @@
+# Kindness CBT
+
+CBT (computer-based test) practice platform for **JAMB, WAEC and NECO**: exam engine, past questions, learning materials and a services hub. Targets: browser (PWA), Android (Capacitor) and Windows (Tauri/Electron).
+
+## Repository layout
+
+```
+apps/
+  web-demo/   Slice 1: offline JAMB exam-engine prototype (single HTML file, no build step)
+  api/        Slice 2: NestJS + PostgreSQL backend (this slice)
+docs/         Architecture notes and the question import format
+```
+
+## Slice 2: what the API does
+
+| Area | What is included |
+|---|---|
+| Auth | Register/login with email **or** phone (0803… is normalised to +234803…), JWT, roles `STUDENT` / `EDITOR` / `ADMIN`, rate limiting |
+| Catalogue | `GET /v1/exam-bodies` (with subjects), `GET /v1/subjects/:id/topics` |
+| Question bank | Filterable, paginated past questions (answers never exposed), `POST /questions/:id/check`, editor workflow DRAFT → PUBLISHED |
+| **Bulk import** | `.csv` and `.xlsx` upload, row-level validation, dry-run by default, idempotent re-imports, audit log. See [docs/IMPORT_FORMAT.md](docs/IMPORT_FORMAT.md) |
+| **Exam sessions** | Start a session (JAMB = 4 subjects, English compulsory), randomised question sets frozen per session, **batched idempotent answer sync** for offline devices, server-enforced deadline, scoring and review |
+| Docs | Swagger UI at `/docs` |
+
+### Design decisions worth knowing
+
+- **Offline-safe sync.** Each answer carries `clientUpdatedAt`. The server keeps the newest edit per question, so replaying a queue (or sending a batch twice) never corrupts anything. `POST /sessions/:id/submit` can include a final batch of answers, so a device that was offline can sync and submit in one request.
+- **Deadline is enforced on the server**, with a 60 s grace window for clock drift. Answers stamped after it are rejected, so a device clock cannot be used to extend the exam.
+- **Correct answers never leave the server** until the exam is submitted (practice mode returns per-answer feedback instead).
+- **Sessions freeze their question set** (`SessionQuestion`), so editing the bank later cannot change old results.
+- **Imports are DRAFT by default**; an editor reviews, then publishes (or imports with `?publish=true`). Subjects are matched, never auto-created, so a typo cannot pollute the catalogue; topics are auto-created.
+- **Scoring:** per-subject percentage (0–100), total is the sum (JAMB: out of 400).
+- Exam shapes (durations, question counts) live in `apps/api/src/sessions/exam-rules.ts` and are **defaults to verify against each board's current rules**.
+
+## Database: Supabase
+
+Production and staging use **Supabase** (managed PostgreSQL). The API talks to it through Prisma; see [docs/SUPABASE.md](docs/SUPABASE.md) for the connection strings, the required RLS step and the trade-offs. `docker-compose.yml` remains as an optional local database for offline development.
+
+## Quick start
+
+Requirements: Node 20+, and either a Supabase project or Docker (local PostgreSQL). For Supabase, put its two connection strings in `.env` (`DATABASE_URL`, `DIRECT_URL`) and skip the `docker compose` line.
+
+```bash
+docker compose up -d                    # PostgreSQL on :5432
+cd apps/api
+cp .env.example .env                    # set JWT_SECRET
+npm install
+npx prisma migrate dev --name init      # creates and applies the first migration (commit the generated folder)
+npm run db:rls                          # Supabase only: lock the tables away from the public Data API
+npm run db:seed                         # exam bodies, subjects, admin user, 20 sample JAMB questions
+npm run start:dev                       # http://localhost:3000/v1  ·  Swagger: http://localhost:3000/docs
+npm test                                # unit tests for the import validator
+```
+
+Seeded admin: `admin@kindness.local` / `ChangeMe123!` (override with `SEED_ADMIN_*` in `.env`; **change before deploying**).
+
+### Try it
+
+```bash
+BASE=http://localhost:3000/v1
+TOKEN=$(curl -s $BASE/auth/login -H 'content-type: application/json' \
+  -d '{"identifier":"admin@kindness.local","password":"ChangeMe123!"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
+
+# dry-run an import (nothing is written)
+curl -s -X POST "$BASE/admin/import/questions" -H "authorization: Bearer $TOKEN" \
+  -F file=@apps/api/sample/jamb-sample-questions.csv
+
+# start a short practice session
+curl -s -X POST $BASE/sessions -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"exam":"JAMB","mode":"PRACTICE","subjects":["ENG","MTH","PHY","CHM"],"perSubject":5,"durationMinutes":10}'
+```
+
+## Status: please read
+
+This slice was written without network access, so **`npm install`, the TypeScript build, Prisma migrations and the HTTP endpoints have not been run end-to-end**. What *was* executed: the import validator and fingerprinting logic (including all 20 rows of the sample CSV), and the sample files were generated programmatically. Expect to fix a few small compile or typing issues on first build; `npm run build` and `npm test` in CI (`.github/workflows/ci.yml`) will surface them quickly. Do not skip a real end-to-end pass before building clients on it.
+
+## Roadmap
+
+1. **Next:** e2e tests (supertest + a throwaway Postgres), refresh tokens + phone OTP, admin question editor endpoints (create/edit single question), materials and syllabus modules.
+2. React/TypeScript PWA (`apps/web`) with IndexedDB + the sync queue against these endpoints, replacing `apps/web-demo`.
+3. Paystack/Flutterwave subscriptions, Services Hub guides, Android (Capacitor) and Windows (Tauri) shells, Centre Mode.
+
+## Legal / content notes
+
+- JAMB, WAEC and NECO expose no public APIs. The Services Hub should guide students and deep-link to the official portals, never collect portal passwords or scrape.
+- Past questions and reading materials are copyrighted; load licensed or self-authored content. The 20 sample questions here are original.
+- Student data is personal data under Nigeria's NDPA: plan consent, retention and deletion before launch.
+"# CBT-TRAINING" 

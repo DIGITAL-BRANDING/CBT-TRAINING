@@ -1,0 +1,165 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Prisma, QuestionStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { parseUpload } from './import.parser';
+import { fingerprint, missingHeaders, ParsedQuestion, validateRow } from './import.validator';
+
+export interface UploadedFileLike {
+  originalname: string;
+  buffer: Buffer;
+}
+export interface ImportOptions {
+  commit: boolean;
+  publish: boolean;
+  strict: boolean;
+}
+interface RowError {
+  row: number;
+  messages: string[];
+}
+interface GoodRow {
+  row: number;
+  q: ParsedQuestion;
+  subjectId: string;
+  fp: string;
+}
+
+const MAX_ROWS = 5000;
+const CHUNK = 100;
+const ERROR_LIMIT = 200;
+
+@Injectable()
+export class ImportService {
+  constructor(private prisma: PrismaService) {}
+
+  async importQuestions(file: UploadedFileLike, userId: string, opts: ImportOptions) {
+    const { headers, rows } = await parseUpload(file.originalname, file.buffer);
+
+    const missing = missingHeaders(headers);
+    if (missing.length) throw new BadRequestException({ message: 'Missing required columns', missing });
+    if (!rows.length) throw new BadRequestException('The file has no data rows');
+    if (rows.length > MAX_ROWS) throw new BadRequestException(`Maximum ${MAX_ROWS} rows per file`);
+
+    const bodies = await this.prisma.examBody.findMany({ include: { subjects: true } });
+    const errors: RowError[] = [];
+    const good: GoodRow[] = [];
+    const seen = new Map<string, number>();
+
+    for (const { rowNumber, data } of rows) {
+      const parsed = validateRow(data);
+      if (!parsed.ok) {
+        errors.push({ row: rowNumber, messages: parsed.errors });
+        continue;
+      }
+      const q = parsed.value;
+      const body = bodies.find((b) => b.code === q.examBody);
+      if (!body) {
+        errors.push({ row: rowNumber, messages: [`Unknown exam_body "${q.examBody}"`] });
+        continue;
+      }
+      // Subjects are matched, never auto-created, so a typo cannot pollute the catalogue.
+      const key = q.subject.toLowerCase();
+      const subject = body.subjects.find((s) => s.code.toLowerCase() === key || s.name.toLowerCase() === key);
+      if (!subject) {
+        errors.push({ row: rowNumber, messages: [`Unknown subject "${q.subject}" for ${q.examBody}`] });
+        continue;
+      }
+      const fp = fingerprint(q.examBody, subject.code, q.year, q.stem);
+      if (seen.has(fp)) {
+        errors.push({ row: rowNumber, messages: [`duplicate of row ${seen.get(fp)} in this file`] });
+        continue;
+      }
+      seen.set(fp, rowNumber);
+      good.push({ row: rowNumber, q, subjectId: subject.id, fp });
+    }
+
+    const summary = { total: rows.length, valid: good.length, failed: errors.length };
+    const report = { errors: errors.slice(0, ERROR_LIMIT), errorsTruncated: errors.length > ERROR_LIMIT };
+
+    if (!opts.commit) return { committed: false, reason: 'dry run (add ?commit=true to save)', ...summary, created: 0, updated: 0, ...report };
+    if (opts.strict && errors.length) return { committed: false, reason: 'strict mode: fix the invalid rows first', ...summary, created: 0, updated: 0, ...report };
+
+    // Commit with few, large queries: when the database is far away (e.g. a Supabase region on another
+    // continent) every round trip is slow, so per-row queries inside one transaction time out.
+    const topicIds = await this.ensureTopics(good);
+    const found = await this.prisma.question.findMany({
+      where: { fingerprint: { in: good.map((g) => g.fp) } },
+      select: { id: true, fingerprint: true },
+    });
+    const existingByFp = new Map(found.map((e) => [e.fingerprint, e.id]));
+
+    let created = 0;
+    let updated = 0;
+    for (let i = 0; i < good.length; i += CHUNK) {
+      const newRows = [];
+      const newOptions = [];
+      const toUpdate: { id: string; fields: any; options: ParsedQuestion['options'] }[] = [];
+
+      for (const g of good.slice(i, i + CHUNK)) {
+        const { q, subjectId, fp } = g;
+        const topicId = q.topic ? topicIds.get(`${subjectId}|${q.topic}`) ?? null : null;
+        const fields = {
+          subjectId, topicId, year: q.year ?? null, stem: q.stem, imageUrl: q.imageUrl ?? null,
+          explanation: q.explanation ?? null, difficulty: q.difficulty,
+          externalId: q.externalId ?? null, source: q.source ?? null,
+        };
+        const existingId = existingByFp.get(fp);
+        if (existingId) {
+          toUpdate.push({ id: existingId, fields, options: q.options });
+        } else {
+          const id = randomUUID();
+          newRows.push({ id, ...fields, fingerprint: fp, status: opts.publish ? QuestionStatus.PUBLISHED : QuestionStatus.DRAFT });
+          for (const o of q.options) newOptions.push({ questionId: id, label: o.label, text: o.text, isCorrect: o.isCorrect });
+        }
+      }
+
+      await this.prisma.$transaction(
+        async (tx) => {
+          if (newRows.length) {
+            await tx.question.createMany({ data: newRows });
+            await tx.option.createMany({ data: newOptions });
+          }
+          if (toUpdate.length) {
+            await tx.option.deleteMany({ where: { questionId: { in: toUpdate.map((u) => u.id) } } });
+            for (const u of toUpdate) {
+              await tx.question.update({
+                where: { id: u.id },
+                data: { ...u.fields, ...(opts.publish ? { status: QuestionStatus.PUBLISHED } : {}) },
+              });
+            }
+            await tx.option.createMany({
+              data: toUpdate.flatMap((u) => u.options.map((o) => ({ questionId: u.id, label: o.label, text: o.text, isCorrect: o.isCorrect }))),
+            });
+          }
+        },
+        { timeout: 120_000, maxWait: 20_000 },
+      );
+      created += newRows.length;
+      updated += toUpdate.length;
+    }
+
+    await this.prisma.importBatch.create({
+      data: {
+        userId, filename: file.originalname, total: rows.length, created, updated, failed: errors.length,
+        errors: errors.slice(0, ERROR_LIMIT) as unknown as Prisma.InputJsonValue,
+      },
+    });
+    return { committed: true, ...summary, created, updated, ...report };
+  }
+
+  /** Creates any missing topics in two queries and returns "subjectId|name" -> topic id. */
+  private async ensureTopics(good: GoodRow[]) {
+    const wanted = new Map<string, { subjectId: string; name: string }>();
+    for (const g of good) {
+      if (g.q.topic) wanted.set(`${g.subjectId}|${g.q.topic}`, { subjectId: g.subjectId, name: g.q.topic });
+    }
+    const ids = new Map<string, string>();
+    if (!wanted.size) return ids;
+    const list = [...wanted.values()];
+    await this.prisma.topic.createMany({ data: list, skipDuplicates: true });
+    const rows = await this.prisma.topic.findMany({ where: { OR: list.map((t) => ({ subjectId: t.subjectId, name: t.name })) } });
+    for (const r of rows) ids.set(`${r.subjectId}|${r.name}`, r.id);
+    return ids;
+  }
+}

@@ -1,0 +1,37 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
+import { StartSessionDto, SubmitDto, SyncAnswersDto } from './sessions.dto';
+import { SessionsService } from './sessions.service';
+
+@ApiTags('sessions')
+@Auth()
+@Controller('sessions')
+export class SessionsController {
+  constructor(private svc: SessionsService) {}
+
+  @Post()
+  start(@CurrentUser() u: AuthUser, @Body() dto: StartSessionDto) {
+    return this.svc.start(u.id, dto);
+  }
+
+  @Get()
+  history(@CurrentUser() u: AuthUser) {
+    return this.svc.history(u.id);
+  }
+
+  @Put(':id/answers')
+  sync(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SyncAnswersDto) {
+    return this.svc.syncAnswers(u.id, id, dto.answers);
+  }
+
+  @Post(':id/submit') @HttpCode(200)
+  submit(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SubmitDto) {
+    return this.svc.submit(u.id, id, dto);
+  }
+
+  @Get(':id/result')
+  result(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.result(u.id, id);
+  }
+}

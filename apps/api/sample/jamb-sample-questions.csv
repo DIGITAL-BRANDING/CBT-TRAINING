@@ -1,0 +1,21 @@
+exam_body,subject,topic,year,type,question,option_a,option_b,option_c,option_d,option_e,correct,explanation,difficulty,image_url,external_id,source
+JAMB,ENG,Lexis and Structure,,mcq,Choose the word nearest in meaning to “benevolent”.,Cruel,Kind,Lazy,Proud,,B,Benevolent means well-meaning and kindly.,easy,,kindness-sample-01,Kindness CBT sample
+JAMB,ENG,Lexis and Structure,,mcq,Choose the word opposite in meaning to “scarce”.,Rare,Plentiful,Costly,Tiny,,B,Scarce means in short supply; its opposite is plentiful.,easy,,kindness-sample-02,Kindness CBT sample
+JAMB,ENG,Grammar,,mcq,Neither of the boys ___ present at the meeting.,were,are,was,have been,,C,"“Neither” takes a singular verb, so “was”.",medium,,kindness-sample-03,Kindness CBT sample
+JAMB,ENG,Lexis and Structure,,mcq,Choose the correctly spelt word.,Accomodation,Accommodation,Acommodation,Acomodation,,B,Accommodation has double c and double m.,easy,,kindness-sample-04,Kindness CBT sample
+JAMB,ENG,Oral English and Literary Devices,,mcq,“He has a heart of stone” is an example of…,Simile,Metaphor,Irony,Hyperbole,,B,It compares directly without “like” or “as”: a metaphor.,medium,,kindness-sample-05,Kindness CBT sample
+JAMB,MTH,Algebra,,mcq,Solve for x: 2x + 5 = 17.,4,5,6,7,,C,"2x = 12, so x = 6.",easy,,kindness-sample-06,Kindness CBT sample
+JAMB,MTH,Indices and Logarithms,,mcq,Simplify (3² × 3³) ÷ 3⁴.,1,3,9,27,,B,3^(2+3−4) = 3¹ = 3.,medium,,kindness-sample-07,Kindness CBT sample
+JAMB,MTH,Mensuration,,mcq,Find the area of a circle of radius 7 cm (π = 22/7).,44 cm²,154 cm²,49 cm²,22 cm²,,B,A = πr² = 22/7 × 49 = 154.,easy,,kindness-sample-08,Kindness CBT sample
+JAMB,MTH,Indices and Logarithms,,mcq,"If log₁₀ 1000 = x, find x.",2,3,10,100,,B,"10³ = 1000, so x = 3.",easy,,kindness-sample-09,Kindness CBT sample
+JAMB,MTH,Coordinate Geometry,,mcq,Find the gradient of the line y = 3x − 4.,−4,3,4,1/3,,B,"In y = mx + c, the gradient m = 3.",easy,,kindness-sample-10,Kindness CBT sample
+JAMB,PHY,Units and Measurement,,mcq,What is the SI unit of force?,Joule,Newton,Pascal,Watt,,B,Force is measured in newtons (N).,easy,,kindness-sample-11,Kindness CBT sample
+JAMB,PHY,Motion,,mcq,A car moves at 20 m/s for 5 s. What distance does it cover?,4 m,25 m,100 m,15 m,,C,Distance = speed × time = 20 × 5 = 100 m.,easy,,kindness-sample-12,Kindness CBT sample
+JAMB,PHY,Motion,,mcq,Which of these is a vector quantity?,Speed,Mass,Velocity,Time,,C,Velocity has both magnitude and direction.,easy,,kindness-sample-13,Kindness CBT sample
+JAMB,PHY,Waves,,mcq,Find the period of a wave of frequency 50 Hz.,0.02 s,0.2 s,50 s,2 s,,A,T = 1/f = 1/50 = 0.02 s.,medium,,kindness-sample-14,Kindness CBT sample
+JAMB,PHY,Current Electricity,,mcq,"According to Ohm’s law, voltage V equals…",I/R,IR,R/I,I²R,,B,"V = IR, at constant temperature.",easy,,kindness-sample-15,Kindness CBT sample
+JAMB,CHM,Atomic Structure,,mcq,What is the atomic number of carbon?,4,6,8,12,,B,Carbon has 6 protons.,easy,,kindness-sample-16,Kindness CBT sample
+JAMB,CHM,"Acids, Bases and Salts",,mcq,What is the pH of a neutral solution at 25°C?,0,7,14,1,,B,"Pure water is neutral, pH 7.",easy,,kindness-sample-17,Kindness CBT sample
+JAMB,CHM,Gases,,mcq,Which gas gives soda drinks their fizz?,Oxygen,Nitrogen,Carbon dioxide,Hydrogen,,C,Dissolved CO₂ escapes as bubbles.,easy,,kindness-sample-18,Kindness CBT sample
+JAMB,CHM,Chemical Bonding,,mcq,The bond in sodium chloride (NaCl) is…,Covalent,Ionic,Metallic,Hydrogen,,B,Sodium transfers an electron to chlorine: ionic.,medium,,kindness-sample-19,Kindness CBT sample
+JAMB,CHM,Air and Water,,mcq,Which gas is most abundant in the air?,Oxygen,Nitrogen,Argon,Carbon dioxide,,B,Air is about 78% nitrogen.,easy,,kindness-sample-20,Kindness CBT sample

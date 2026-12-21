@@ -1,0 +1,177 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  STUDENT
+  EDITOR
+  ADMIN
+}
+
+enum QuestionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum SessionMode {
+  EXAM
+  PRACTICE
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
+model User {
+  id           String        @id @default(uuid())
+  name         String
+  email        String?       @unique
+  phone        String?       @unique
+  passwordHash String
+  role         Role          @default(STUDENT)
+  createdAt    DateTime      @default(now())
+  sessions     ExamSession[]
+  imports      ImportBatch[]
+}
+
+model ExamBody {
+  id       String        @id @default(uuid())
+  code     String        @unique // JAMB, WAEC, NECO
+  name     String
+  subjects Subject[]
+  sessions ExamSession[]
+}
+
+model Subject {
+  id        String            @id @default(uuid())
+  examBodyId String
+  code      String            // ENG, MTH, PHY ...
+  name      String
+  examBody  ExamBody          @relation(fields: [examBodyId], references: [id])
+  topics    Topic[]
+  questions Question[]
+  sessionQuestions SessionQuestion[]
+
+  @@unique([examBodyId, code])
+}
+
+model Topic {
+  id        String     @id @default(uuid())
+  subjectId String
+  name      String
+  subject   Subject    @relation(fields: [subjectId], references: [id])
+  questions Question[]
+
+  @@unique([subjectId, name])
+}
+
+model Question {
+  id          String         @id @default(uuid())
+  subjectId   String
+  topicId     String?
+  year        Int?
+  stem        String
+  imageUrl    String?
+  explanation String?
+  difficulty  Difficulty     @default(MEDIUM)
+  status      QuestionStatus @default(DRAFT)
+  // sha1(exam|subject|year|normalised stem): makes imports idempotent
+  fingerprint String         @unique
+  externalId  String?
+  source      String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  subject     Subject        @relation(fields: [subjectId], references: [id])
+  topic       Topic?         @relation(fields: [topicId], references: [id])
+  options     Option[]
+  sessionQuestions SessionQuestion[]
+
+  @@index([subjectId, status])
+  @@index([subjectId, year])
+  @@index([topicId])
+}
+
+model Option {
+  id         String   @id @default(uuid())
+  questionId String
+  label      String   // A-E
+  text       String
+  isCorrect  Boolean  @default(false)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, label])
+}
+
+model ImportBatch {
+  id        String   @id @default(uuid())
+  userId    String
+  filename  String
+  total     Int
+  created   Int
+  updated   Int
+  failed    Int
+  errors    Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model ExamSession {
+  id             String            @id @default(uuid())
+  userId         String
+  examBodyId     String
+  mode           SessionMode
+  status         SessionStatus     @default(IN_PROGRESS)
+  startedAt      DateTime          @default(now())
+  durationSec    Int
+  submittedAt    DateTime?
+  score          Int?
+  totalQuestions Int
+  user           User              @relation(fields: [userId], references: [id])
+  examBody       ExamBody          @relation(fields: [examBodyId], references: [id])
+  questions      SessionQuestion[]
+  answers        SessionAnswer[]
+
+  @@index([userId, startedAt])
+}
+
+// The fixed question set of one session, so results never change if the bank is edited later.
+model SessionQuestion {
+  id         String      @id @default(uuid())
+  sessionId  String
+  questionId String
+  subjectId  String
+  position   Int
+  session    ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question   Question    @relation(fields: [questionId], references: [id])
+  subject    Subject     @relation(fields: [subjectId], references: [id])
+
+  @@unique([sessionId, questionId])
+}
+
+model SessionAnswer {
+  id              String      @id @default(uuid())
+  sessionId       String
+  questionId      String
+  optionLabel     String?
+  flagged         Boolean     @default(false)
+  timeSpentMs     Int         @default(0)
+  // Device timestamp of the last edit: lets offline devices replay batches safely (latest wins).
+  clientUpdatedAt DateTime
+  session         ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, questionId])
+}

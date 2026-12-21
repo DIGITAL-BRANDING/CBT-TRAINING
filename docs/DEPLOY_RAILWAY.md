@@ -1,0 +1,22 @@
+# Deploying the API to Railway
+
+The database stays on Supabase; Railway runs only the NestJS API (from `apps/api/Dockerfile`).
+
+## Before you deploy
+1. Commit `apps/api/prisma/migrations/` (created by `prisma migrate dev`) and `apps/api/package-lock.json`. The container runs `prisma migrate deploy` on start and `npm ci` needs the lockfile. Never commit `.env`.
+2. For production use a **fresh Supabase project in a European region**, created with a strong admin password: set `SEED_ADMIN_PASSWORD` before running `migrate`, `db:rls` and `db:seed` against it. (The API has no change-password endpoint yet, so the seeded password is the real one.)
+3. Generate a new `JWT_SECRET` for production.
+
+## Railway steps
+1. New Project > Deploy from GitHub repo.
+2. Service > Settings > **Root Directory**: `apps/api` (`railway.json` then selects the Dockerfile and the `/v1/health` check).
+3. Service > Settings > Scale > **Regions**: EU West (Amsterdam), set before the first deploy.
+4. Service > Variables:
+   - `DATABASE_URL` (Supabase pooled, port 6543, `?pgbouncer=true&connection_limit=1`)
+   - `DIRECT_URL` (Supabase direct or session pooler, port 5432)
+   - `JWT_SECRET`
+   - `NODE_ENV=production`
+   - `CORS_ORIGINS` (your web app origins, comma-separated)
+   - Optional `ENABLE_DOCS=true` to expose `/docs`
+   - Do not set `PORT`; Railway provides it.
+5. Settings > Networking > Generate Domain. Check `https://<domain>/v1/health`, then `/v1/exam-bodies`.

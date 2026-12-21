@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Kindness CBT – JAMB Mock Exam</title>
+<meta name="claude:search" content="Kindness CBT is a computer-based test practice app in the style of the JAMB UTME. Students take a timed 20-question mock across English, Mathematics, Physics and Chemistry, flag questions, use a question navigator, and get a score out of 400 with explanations. Green and gold look; works offline and autosaves.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f5f7f3;--card:#fff;--ink:#1a2a21;--mut:#5d6e64;--line:#dde4dd;--pri:#157347;--pri2:#e6f4ec;--gold:#b7791f;--bad:#c0392b;--badbg:#fdecea;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1612;--card:#16221b;--ink:#e8f0ea;--mut:#9bb0a3;--line:#27382e;--pri:#3ecf8e;--pri2:#173326;--gold:#e8b04a;--bad:#ff7b6b;--badbg:#3a1b17;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1612;--card:#16221b;--ink:#e8f0ea;--mut:#9bb0a3;--line:#27382e;--pri:#3ecf8e;--pri2:#173326;--gold:#e8b04a;--bad:#ff7b6b;--badbg:#3a1b17;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--pri);color:#fff}
+header b{font-size:18px;letter-spacing:.2px}
+#timer{font:600 18px ui-monospace,monospace;background:rgba(0,0,0,.25);padding:4px 12px;border-radius:20px}
+#timer.low{background:var(--bad)}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+h1,h2{margin:0 0 8px}
+.mut{color:var(--mut)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px;border-radius:10px}
+button.p{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:600}
+button.g{background:var(--gold);color:#fff;border-color:var(--gold)}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.mode{text-align:left;padding:16px}
+.mode b{display:block;margin-bottom:4px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}
+.tab{white-space:nowrap}
+.tab.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.grid{display:grid;grid-template-columns:1fr 250px;gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.opt{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;margin:8px 0;padding:12px 14px}
+.opt i{font-style:normal;font-weight:700;min-width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--pri2);color:var(--pri)}
+.opt.sel{border-color:var(--pri);background:var(--pri2)}
+.opt.sel i{background:var(--pri);color:#fff}
+.opt.ok{border-color:var(--pri);background:var(--pri2)}
+.opt.no{border-color:var(--bad);background:var(--badbg)}
+.nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.nav button{padding:8px 0;font-weight:600}
+.nav .ans{background:var(--pri2);border-color:var(--pri)}
+.nav .flg{border-color:var(--gold);box-shadow:inset 0 -3px 0 var(--gold)}
+.nav .cur{outline:2px solid var(--ink)}
+.q{font-size:18px;margin:6px 0 10px}
+.expl{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--pri2);font-size:15px}
+.bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--pri)}
+.score{font-size:56px;font-weight:800;color:var(--pri);line-height:1}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:5}
+.ov .card{max-width:380px;width:100%}
+.rv{border-top:1px solid var(--line);padding:14px 0}
+kbd{background:var(--pri2);padding:1px 6px;border-radius:5px;font-size:13px}
+</style></head>
+<body>
+<header><b>🎓 Kindness CBT <span style="font-weight:400;opacity:.85">· JAMB Mock</span></b><span id="timer" hidden></span></header>
+<main id="app"></main>
+<script>
+const S=[
+{n:"English",q:[
+["Choose the word nearest in meaning to “benevolent”.",["Cruel","Kind","Lazy","Proud"],1,"Benevolent means well-meaning and kindly."],
+["Choose the word opposite in meaning to “scarce”.",["Rare","Plentiful","Costly","Tiny"],1,"Scarce means in short supply; its opposite is plentiful."],
+["Neither of the boys ___ present at the meeting.",["were","are","was","have been"],2,"“Neither” takes a singular verb, so “was”."],
+["Choose the correctly spelt word.",["Accomodation","Accommodation","Acommodation","Acomodation"],1,"Accommodation has double c and double m."],
+["“He has a heart of stone” is an example of…",["Simile","Metaphor","Irony","Hyperbole"],1,"It compares directly without “like” or “as”: a metaphor."]]},
+{n:"Mathematics",q:[
+["Solve for x: 2x + 5 = 17.",["4","5","6","7"],2,"2x = 12, so x = 6."],
+["Simplify (3² × 3³) ÷ 3⁴.",["1","3","9","27"],1,"3^(2+3−4) = 3¹ = 3."],
+["Find the area of a circle of radius 7 cm (π = 22/7).",["44 cm²","154 cm²","49 cm²","22 cm²"],1,"A = πr² = 22/7 × 49 = 154."],
+["If log₁₀ 1000 = x, find x.",["2","3","10","100"],1,"10³ = 1000, so x = 3."],
+["Find the gradient of the line y = 3x − 4.",["−4","3","4","1/3"],1,"In y = mx + c, the gradient m = 3."]]},
+{n:"Physics",q:[
+["What is the SI unit of force?",["Joule","Newton","Pascal","Watt"],1,"Force is measured in newtons (N)."],
+["A car moves at 20 m/s for 5 s. What distance does it cover?",["4 m","25 m","100 m","15 m"],2,"Distance = speed × time = 20 × 5 = 100 m."],
+["Which of these is a vector quantity?",["Speed","Mass","Velocity","Time"],2,"Velocity has both magnitude and direction."],
+["Find the period of a wave of frequency 50 Hz.",["0.02 s","0.2 s","50 s","2 s"],0,"T = 1/f = 1/50 = 0.02 s."],
+["According to Ohm’s law, voltage V equals…",["I/R","IR","R/I","I²R"],1,"V = IR, at constant temperature."]]},
+{n:"Chemistry",q:[
+["What is the atomic number of carbon?",["4","6","8","12"],1,"Carbon has 6 protons."],
+["What is the pH of a neutral solution at 25°C?",["0","7","14","1"],1,"Pure water is neutral, pH 7."],
+["Which gas gives soda drinks their fizz?",["Oxygen","Nitrogen","Carbon dioxide","Hydrogen"],2,"Dissolved CO₂ escapes as bubbles."],
+["The bond in sodium chloride (NaCl) is…",["Covalent","Ionic","Metallic","Hydrogen"],1,"Sodium transfers an electron to chlorine: ionic."],
+["Which gas is most abundant in the air?",["Oxygen","Nitrogen","Argon","Carbon dioxide"],1,"Air is about 78% nitrogen."]]}];
+const KEY="kcbt-demo-v1",DUR=600,L="ABCD",$=id=>document.getElementById(id);
+let st=null,tk=null;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+function clear(){try{localStorage.removeItem(KEY)}catch(e){}}
+function left(){return Math.max(0,DUR-Math.floor((Date.now()-st.t0)/1000))}
+function home(){
+  clearInterval(tk);$("timer").hidden=true;
+  $("app").innerHTML=`<div class="card"><h1>Welcome to Kindness CBT</h1>
+  <p class="mut">A JAMB UTME-style mock: 4 subjects, 20 questions, 10 minutes. Your progress autosaves on this device, so you can refresh or lose power and continue. Works offline.</p>
+  <div class="modes"><button class="mode p" onclick="begin('exam')"><b>Exam mode</b>Timed, no answers shown until you submit.</button>
+  <button class="mode" onclick="begin('practice')"><b>Practice mode</b>Instant right/wrong feedback and explanations.</button></div>
+  <p class="mut">Shortcuts: <kbd>A</kbd>–<kbd>D</kbd> answer · <kbd>N</kbd>/<kbd>P</kbd> next/previous · <kbd>F</kbd> flag</p></div>`;
+}
+function begin(mode){st={mode,t0:Date.now(),a:{},f:{},s:0,i:0,done:false};save();run()}
+function run(){
+  $("timer").hidden=false;clearInterval(tk);
+  tk=setInterval(()=>{const l=left(),t=$("timer");t.textContent=String(Math.floor(l/60)).padStart(2,"0")+":"+String(l%60).padStart(2,"0");t.className=l<60?"low":"";if(l<=0)finish()},500);
+  draw();
+}
+function draw(){
+  const s=S[st.s],q=s.q[st.i],k=st.s+"-"+st.i,a=st.a[k],pr=st.mode==="practice"&&a!==undefined;
+  const tabs=S.map((x,j)=>{const n=x.q.filter((_,m)=>st.a[j+"-"+m]!==undefined).length;return `<button class="tab ${j===st.s?"on":""}" onclick="go(${j},0)">${x.n} (${n}/${x.q.length})</button>`}).join("");
+  const opts=q[1].map((o,j)=>{let c="opt";if(pr){if(j===q[2])c+=" ok";else if(j===a)c+=" no"}else if(a===j)c+=" sel";
+    return `<button class="${c}" onclick="pick(${j})"><i>${L[j]}</i><span>${o}</span></button>`}).join("");
+  const nav=s.q.map((_,m)=>{const kk=st.s+"-"+m;return `<button class="${st.a[kk]!==undefined?"ans":""} ${st.f[kk]?"flg":""} ${m===st.i?"cur":""}" onclick="go(${st.s},${m})">${m+1}</button>`}).join("");
+  $("app").innerHTML=`<div class="tabs">${tabs}</div><div class="grid">
+  <div class="card"><div class="mut">${s.n} · Question ${st.i+1} of ${s.q.length}</div><div class="q">${q[0]}</div>${opts}
+  ${pr?`<div class="expl"><b>${a===q[2]?"Correct!":"Not quite."}</b> ${q[3]}</div>`:""}
+  <div class="row" style="margin-top:14px"><button onclick="step(-1)">← Prev</button><button onclick="step(1)">Next →</button>
+  <button class="${st.f[k]?"g":""}" onclick="flag()">${st.f[k]?"⚑ Flagged":"⚐ Flag"}</button></div></div>
+  <div class="card"><b>Navigator</b><div class="nav" style="margin:10px 0">${nav}</div>
+  <p class="mut" style="font-size:13px;margin:0 0 12px">Green = answered · Gold underline = flagged</p>
+  <button class="p" style="width:100%" onclick="ask()">Submit exam</button></div></div>`;
+}
+function go(s,i){st.s=s;st.i=i;save();draw()}
+function pick(j){const k=st.s+"-"+st.i;if(st.mode==="practice"&&st.a[k]!==undefined)return;st.a[k]=j;save();draw()}
+function flag(){const k=st.s+"-"+st.i;st.f[k]=!st.f[k];save();draw()}
+function step(d){let s=st.s,i=st.i+d;if(i<0){s=(s+S.length-1)%S.length;i=S[s].q.length-1}else if(i>=S[s].q.length){s=(s+1)%S.length;i=0}go(s,i)}
+function ask(){
+  const un=S.reduce((t,x,j)=>t+x.q.filter((_,m)=>st.a[j+"-"+m]===undefined).length,0),fl=Object.values(st.f).filter(Boolean).length;
+  const d=document.createElement("div");d.className="ov";d.id="ov";
+  d.innerHTML=`<div class="card"><h2>Submit exam?</h2><p class="mut">${un} unanswered · ${fl} flagged · ${Math.floor(left()/60)} min left.</p>
+  <div class="row"><button class="p" onclick="finish()">Yes, submit</button><button onclick="$('ov').remove()">Keep going</button></div></div>`;
+  document.body.appendChild(d);
+}
+function finish(){const o=$("ov");if(o)o.remove();st.done=true;st.t1=Date.now();save();results()}
+function results(){
+  clearInterval(tk);$("timer").hidden=true;
+  const r=S.map((s,j)=>{const c=s.q.filter((q,m)=>st.a[j+"-"+m]===q[2]).length;return{n:s.n,c,t:s.q.length,p:Math.round(c/s.q.length*100)}});
+  const tot=r.reduce((t,x)=>t+x.p,0),weak=r.slice().sort((a,b)=>a.p-b.p)[0];
+  const rows=r.map(x=>`<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><span>${x.n}</span><b>${x.p}/100 <span class="mut">(${x.c}/${x.t})</span></b></div><div class="bar"><span style="width:${x.p}%"></span></div></div>`).join("");
+  const rev=S.map((s,j)=>s.q.map((q,m)=>{const a=st.a[j+"-"+m],ok=a===q[2];
+    return `<div class="rv"><div class="mut">${s.n} · Q${m+1} · ${a===undefined?"Not answered":ok?"✓ Correct":"✗ Wrong"}</div><div>${q[0]}</div>
+    <div style="margin-top:6px">${a!==undefined&&!ok?`Your answer: <b style="color:var(--bad)">${L[a]}. ${q[1][a]}</b><br>`:""}Correct: <b style="color:var(--pri)">${L[q[2]]}. ${q[1][q[2]]}</b></div><div class="expl">${q[3]}</div></div>`}).join("")).join("");
+  $("app").innerHTML=`<div class="card"><h1>Your result</h1><div class="score">${tot}<span class="mut" style="font-size:24px"> / 400</span></div>
+  <p class="mut">${tot>=200?"Great work! You are on track.":"Keep practising — every attempt improves your score."} Focus next on <b>${weak.n}</b>.</p>${rows}
+  <div class="row"><button class="p" onclick="again()">Take another mock</button><button onclick="$('rv').hidden=!$('rv').hidden">Review answers</button></div>
+  <div id="rv" hidden style="margin-top:12px">${rev}</div></div>`;
+}
+function again(){clear();st=null;home()}
+document.addEventListener("keydown",e=>{
+  if(!st||st.done||$("ov"))return;const k=e.key.toLowerCase(),j="abcd".indexOf(k);
+  if(j>=0)pick(j);else if(k==="n")step(1);else if(k==="p")step(-1);else if(k==="f")flag()});
+st=load();
+if(st&&st.done)results();else if(st&&left()<=0)finish();else if(st)run();else home();
+</script>
+</body></html>

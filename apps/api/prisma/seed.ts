@@ -1,0 +1,51 @@
+import { NestFactory } from '@nestjs/core';
+import { PrismaClient, Role } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { AppModule } from '../src/app.module';
+import { ImportService } from '../src/import/import.service';
+
+const prisma = new PrismaClient();
+
+const SUBJECTS: [string, string][] = [
+  ['ENG', 'English Language'], ['MTH', 'Mathematics'], ['PHY', 'Physics'], ['CHM', 'Chemistry'],
+  ['BIO', 'Biology'], ['ECO', 'Economics'], ['GOV', 'Government'], ['LIT', 'Literature in English'],
+  ['GEO', 'Geography'], ['AGR', 'Agricultural Science'], ['COM', 'Commerce'], ['ACC', 'Financial Accounting'],
+];
+
+async function main() {
+  for (const [code, name] of [['JAMB', 'Joint Admissions and Matriculation Board'], ['WAEC', 'West African Examinations Council'], ['NECO', 'National Examinations Council']]) {
+    const body = await prisma.examBody.upsert({ where: { code }, update: { name }, create: { code, name } });
+    for (const [sc, sn] of SUBJECTS) {
+      await prisma.subject.upsert({
+        where: { examBodyId_code: { examBodyId: body.id, code: sc } },
+        update: { name: sn },
+        create: { examBodyId: body.id, code: sc, name: sn },
+      });
+    }
+  }
+
+  const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@kindness.local').toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD ?? 'ChangeMe123!';
+  const admin = await prisma.user.upsert({
+    where: { email },
+    update: {},
+    create: { name: 'Kindness Admin', email, passwordHash: await bcrypt.hash(password, 12), role: Role.ADMIN },
+  });
+
+  // Load the sample bank through the real import pipeline (same code path editors use).
+  const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
+  const result = await app.get(ImportService).importQuestions(
+    { originalname: 'jamb-sample-questions.csv', buffer: readFileSync(join(__dirname, '../sample/jamb-sample-questions.csv')) },
+    admin.id,
+    { commit: true, publish: true, strict: true },
+  );
+  await app.close();
+
+  console.log(`Seeded exam bodies and subjects. Admin: ${email}`);
+  console.log(`Sample questions: ${result.created} created, ${result.updated} updated, ${result.failed} failed`);
+  if (password === 'ChangeMe123!') console.warn('WARNING: default admin password in use. Change it before deploying.');
+}
+
+main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());

@@ -1,0 +1,18 @@
+-- Run once after `prisma migrate` on Supabase (npm run db:rls), and again after adding tables.
+--
+-- Why: Supabase exposes every table in the `public` schema through its REST Data API, reachable with
+-- the public "anon" key that ships inside client apps. Enabling Row Level Security with NO policies
+-- denies all of that access. Our NestJS API is unaffected: it connects as the `postgres` role, which
+-- bypasses RLS. All data access goes through the API, which enforces roles and hides correct answers.
+
+ALTER TABLE "User"            ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "ExamBody"        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Subject"         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Topic"           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Question"        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Option"          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "ImportBatch"     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "ExamSession"     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "SessionQuestion" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "SessionAnswer"   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "_prisma_migrations" ENABLE ROW LEVEL SECURITY;
