@@ -97,6 +97,7 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
         <button onClick={() => setPage('help')}>Help centre</button>
         <button onClick={() => setPage('faq')}>FAQ</button>
         <button onClick={() => setPage('offline')}>Offline help</button>
+        <a href="#/admin">Admin workspace</a>
       </nav>
       <nav className="footer-column" aria-label="Legal and privacy"><h2>Legal & privacy</h2>
         <button onClick={() => setPage('privacy')}>Privacy & data</button>

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { BrandMark, Icon } from './visuals';
 import { SiteFooter } from './SiteFooter';
 import { AREA_DETAILS, type PracticePreset, type StudyArea } from './study-areas';
+import { ServiceHighlights } from './ResultServices';
+import { BoardLogo } from './BoardArtwork';
+import { isResultBoard } from './result-services';
 import './landing.css';
 
 type LandingProps = {
@@ -133,6 +136,7 @@ export default function Landing(props: LandingProps) {
           <div className="board-picker-grid">{boards.slice(0, 2).map(board => <BoardTile key={board.code} board={board} onClick={() => openBoard(board.code)}/>)}</div>
           <div className="board-picker-label second-label">JAMB & CBT</div>
           <div className="board-picker-grid">{boards.slice(2).map(board => <BoardTile key={board.code} board={board} onClick={() => openBoard(board.code)}/>)}</div>
+          <ServiceHighlights/>
         </div>
       </div></section>
       <div className="study-strip"><div className="landing-wide study-strip-inner">
@@ -188,7 +192,7 @@ export default function Landing(props: LandingProps) {
 
 function BoardTile({ board, onClick }: { board: typeof boards[number]; onClick: () => void }) {
   return <button className={'board-tile ' + board.tone} onClick={onClick}>
-    <span className="board-tile-icon"><Icon name={board.icon} size={24}/></span>
+    <span className="board-tile-icon">{isResultBoard(board.code) ? <BoardLogo board={board.code}/> : <Icon name={board.icon} size={24}/>}</span>
     <span className="board-tile-copy"><span><strong>{board.title}</strong><small>{board.tag}</small></span><em>{board.description}</em></span>
     <Icon name="chevron" className="board-tile-arrow" size={16}/>
   </button>;

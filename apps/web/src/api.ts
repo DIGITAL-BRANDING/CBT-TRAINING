@@ -7,10 +7,11 @@ export async function api<T>(path: string, options: { token?: string; method?: s
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
   try {
+    const form = options.body instanceof FormData;
     const response = await fetch(API_BASE + path, {
       method: options.method || 'GET',
-      headers: { ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}) },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      headers: { ...(options.body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}), ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}) },
+      body: form ? options.body as FormData : options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal
     });
     const data = await response.json().catch(() => null);

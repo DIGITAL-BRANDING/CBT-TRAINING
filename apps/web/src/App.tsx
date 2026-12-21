@@ -8,14 +8,18 @@ import type { PracticePreset } from './study-areas';
 import { AuthDialog } from './ui';
 import { BrandMark, Icon } from './visuals';
 import Landing from './landing';
+import { ResultServicesPage } from './ResultServices';
+import { AdminWorkspace } from './AdminWorkspace';
 
 const links = [
   { route: 'overview', label: 'Overview', icon: 'grid' },
   { route: 'practice', label: 'Practice', icon: 'clipboard' },
   { route: 'bank', label: 'Question bank', icon: 'book' },
-  { route: 'results', label: 'My results', icon: 'chart' }
+  { route: 'results', label: 'My results', icon: 'chart' },
+  { route: 'services', label: 'Result services', icon: 'search' }
 ];
 function routeFromHash() {
+  if (!window.location.hash && /^\/admin\/?$/.test(window.location.pathname)) return 'admin';
   const route = window.location.hash.replace(/^#\/?/, '');
   return !route || ['exam-boards', 'study-areas', 'popular-subjects', 'how-it-works', 'offline-study'].includes(route) ? 'landing' : route;
 }
@@ -112,7 +116,7 @@ export default function App() {
   function changeExam(code: string) { setSelectedExam(code); setPracticePreset(null); }
   const section = route.split('/')[0];
   const active = section === 'session' ? 'practice' : section === 'result' ? 'results' : section;
-  const title = section === 'session' ? 'Session workspace' : section === 'result' ? 'Session result' : links.find(l => l.route === section)?.label || 'Overview';
+  const title = section === 'session' ? 'Session workspace' : section === 'result' ? 'Session result' : section === 'admin' ? 'Admin workspace' : links.find(l => l.route === section)?.label || 'Overview';
   const openAuthMode = (mode: 'login' | 'register', destination: 'overview' | 'practice' | null) => {
     setAuthMode(mode); setAuthDestination(destination); setAuthOpen(true);
   };
@@ -126,6 +130,8 @@ export default function App() {
   if (section === 'practice') content = <PracticePage catalog={catalog} selectedExam={selectedExam} setSelectedExam={changeExam} preset={practicePreset} auth={auth} onAuth={openAuth}/>;
   else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
+  else if (section === 'services') content = <ResultServicesPage parts={route.split('/')}/>;
+  else if (section === 'admin') content = <AdminWorkspace auth={auth} onAuth={openAuth}/>;
   else if (section === 'session' && route.split('/')[1]) content = <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'result' && route.split('/')[1]) content = <ResultPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else content = <Dashboard history={history} queued={queued} auth={auth} onExam={selectExam} onAuth={openAuth}/>;
@@ -137,6 +143,7 @@ export default function App() {
       <nav className="side-nav" aria-label="Workspace navigation">{links.map(l => <button key={l.route} className={active === l.route ? 'active' : ''} onClick={() => { navigate(l.route); setMenuOpen(false); }} aria-current={active === l.route ? 'page' : undefined}>
         <Icon name={l.icon} size={21}/><span>{l.label}</span>{active === l.route && <i/>}
       </button>)}</nav>
+      <a className={'admin-nav-link ' + (active === 'admin' ? 'active' : '')} href="#/admin"><Icon name="briefcase" size={18}/> Admin workspace</a>
       <div className="sidebar-bottom"><div className="offline-card"><span className="offline-icon"><Icon name="cloud" size={22}/></span>
         <strong>Study anywhere</strong><p>Saved answers sync when your connection returns.</p>
         <span className="offline-caption"><i/> Offline queue enabled</span></div>

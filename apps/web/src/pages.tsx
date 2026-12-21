@@ -5,6 +5,7 @@ import type { AuthState, ExamBody, Feedback, HistoryItem, Mode, Option, Session 
 import { HeroArt, Icon } from './visuals';
 import { StudyAreaPicker } from './StudyAreaPicker';
 import { hasStudyAreas, isGeneral, readStudyArea, rememberStudyArea, subjectsForArea, type PracticePreset, type StudyArea } from './study-areas';
+import { ServicesPanel } from './ResultServices';
 
 export const navigate = (route: string) => { window.location.hash = '/' + route; };
 export const examDetails: Record<string, { title: string; subtitle: string; tone: string; icon: string }> = {
@@ -60,6 +61,7 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
     <section className="page-section"><SectionHeading title="Choose an exam" description="Pick a board to begin a focused practice session."/>
       <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} onClick={() => onExam(code)}/>)}</div>
     </section>
+    <ServicesPanel/>
     <section className="page-section"><SectionHeading title="Recent activity" description="Your latest practice and exam sessions." action={<button className="text-button" onClick={() => navigate('results')}>View all <Icon name="arrow" size={16}/></button>}/>
       <div className="panel">{history.length ? <HistoryList items={history.slice(0, 4)}/> :
         <Empty title={auth ? 'No sessions yet' : 'Your progress will appear here'} text={auth ? 'Start a practice session to begin your activity history.' : 'Sign in to save sessions and track your results.'}
