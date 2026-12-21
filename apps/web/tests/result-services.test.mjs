@@ -7,6 +7,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const server = await createServer({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
 after(() => server.close());
 
+test('popular subject cards use the supplied exam board logos', async () => {
+  const { default: Landing } = await server.ssrLoadModule('/src/landing.tsx');
+  const html = renderToStaticMarkup(createElement(Landing, {
+    signedIn: false, onStart() {}, onSignIn() {}, onWorkspace() {}, onExam() {}, onPractice() {},
+  }));
+  const section = html.split('id="popular-subjects"')[1].split('</section>')[0];
+  for (const board of ['jamb', 'waec', 'neco']) assert.ok(section.includes('/images/results/' + board + '-logo.png'));
+});
+
 test('landing highlights link to three token services and result checking', async () => {
   const { ServiceHighlights } = await server.ssrLoadModule('/src/ResultServices.tsx');
   const html = renderToStaticMarkup(createElement(ServiceHighlights));

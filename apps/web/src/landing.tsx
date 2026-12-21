@@ -161,7 +161,7 @@ export default function Landing(props: LandingProps) {
       <section id="popular-subjects" className="landing-section popular-section"><div className="landing-wide">
         <div className="section-heading-row"><div><span className="landing-kicker">SUBJECT DIRECTORY</span><h2>Popular subjects</h2><p>Pick a subject to open its practice setup.</p></div></div>
         <div className="popular-grid">{popular.map(group => <article className="popular-card" key={group.board}>
-          <div className="popular-card-heading"><span className="popular-board-icon"><Icon name={group.board === 'JAMB' ? 'target' : group.board === 'WAEC' ? 'book' : 'layers'} size={20}/></span>
+          <div className="popular-card-heading"><span className="popular-board-icon">{isResultBoard(group.board) ? <BoardLogo board={group.board}/> : <Icon name="book" size={20}/>}</span>
             <h3>{group.board}</h3></div>
           <ul>{group.subjects.map(subject => <li key={subject.code}>
             <button onClick={() => onPractice(group.board, { subject: subject.code, ...(group.board === 'JAMB' ? {} : { area: subject.area }) })}>{subject.name}<Icon name="chevron" size={14}/></button>
