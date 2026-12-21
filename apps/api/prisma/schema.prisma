@@ -155,6 +155,8 @@ model SessionQuestion {
   questionId String
   subjectId  String
   position   Int
+  // Captures the question and marking data when the session starts.
+  snapshot   Json?
   session    ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   question   Question    @relation(fields: [questionId], references: [id])
   subject    Subject     @relation(fields: [subjectId], references: [id])

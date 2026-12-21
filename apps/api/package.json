@@ -9,6 +9,8 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
     "test": "jest",
+    "test:migrations": "node --test tests/session-migration.test.mjs",
+    "test:integration": "node --test tests/session-integration.test.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
@@ -38,6 +40,8 @@
     "rxjs": "^7.8.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
     "@nestjs/cli": "^10.4.5",
     "@nestjs/testing": "^10.4.0",
     "@types/bcryptjs": "^2.4.6",

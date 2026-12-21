@@ -1,0 +1,39 @@
+import type { AuthState, User } from './types';
+export const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/v1' : '/v1')).replace(/\/$/, '');
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export async function api<T>(path: string, options: { token?: string; method?: string; body?: unknown } = {}): Promise<T> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(API_BASE + path, {
+      method: options.method || 'GET',
+      headers: { ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}) },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message = Array.isArray(data?.message) ? data.message.join('. ') : data?.message;
+      throw new ApiError(response.status, message || 'The server could not complete the request.');
+    }
+    if (data === null) throw new ApiError(response.status, 'The API did not return a JSON response. Check the API connection.');
+    return data as T;
+  } finally { window.clearTimeout(timeout); }
+}
+const AUTH_KEY = 'kindness-auth-v1';
+export function readAuth(): AuthState | null {
+  try { const raw = localStorage.getItem(AUTH_KEY); return raw ? JSON.parse(raw) as AuthState : null; } catch { return null; }
+}
+export function writeAuth(auth: AuthState | null) {
+  if (auth) localStorage.setItem(AUTH_KEY, JSON.stringify(auth)); else localStorage.removeItem(AUTH_KEY);
+}
+export async function signIn(identifier: string, password: string): Promise<AuthState> {
+  const login = await api<{ accessToken: string }>('/auth/login', { method: 'POST', body: { identifier, password } });
+  const user = await api<User>('/auth/me', { token: login.accessToken });
+  return { token: login.accessToken, user };
+}
+export function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}

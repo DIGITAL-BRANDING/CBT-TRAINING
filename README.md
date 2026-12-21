@@ -7,7 +7,8 @@ CBT (computer-based test) practice platform for **JAMB, WAEC and NECO**: exam en
 ```
 apps/
   web-demo/   Slice 1: offline JAMB exam-engine prototype (single HTML file, no build step)
-  api/        Slice 2: NestJS + PostgreSQL backend (this slice)
+  api/        NestJS + PostgreSQL backend
+  web/        React student PWA with an IndexedDB answer queue
 docs/         Architecture notes and the question import format
 ```
 
@@ -45,12 +46,28 @@ docker compose up -d                    # PostgreSQL on :5432
 cd apps/api
 cp .env.example .env                    # set JWT_SECRET
 npm install
-npx prisma migrate dev --name init      # creates and applies the first migration (commit the generated folder)
+npm run prisma:deploy                  # applies the committed migrations
 npm run db:rls                          # Supabase only: lock the tables away from the public Data API
 npm run db:seed                         # exam bodies, subjects, admin user, 20 sample JAMB questions
 npm run start:dev                       # http://localhost:3000/v1  ·  Swagger: http://localhost:3000/docs
 npm test                                # unit tests for the import validator
 ```
+
+### Student PWA
+
+```bash
+cd apps/web
+npm ci
+npm run dev
+```
+
+The development client connects to `http://localhost:3000/v1`. Copy `apps/web/.env.example` to `apps/web/.env.local` to use another API URL. For a production build, run `npm test` and `npm run build` from `apps/web`.
+
+The public landing page is at the root URL. The student dashboard is available at `/#/overview`.
+
+The PWA stores downloaded sessions and queued answers in IndexedDB. It retries sync when the app is open and connectivity returns. Starting a session and signing in require a connection. Clearing browser storage removes locally queued work.
+
+See [Cloudflare Pages deployment](docs/DEPLOY_CLOUDFLARE.md) and [Railway deployment](docs/DEPLOY_RAILWAY.md).
 
 Seeded admin: `admin@kindness.local` / `ChangeMe123!` (override with `SEED_ADMIN_*` in `.env`; **change before deploying**).
 
@@ -70,14 +87,14 @@ curl -s -X POST $BASE/sessions -H "authorization: Bearer $TOKEN" -H 'content-typ
   -d '{"exam":"JAMB","mode":"PRACTICE","subjects":["ENG","MTH","PHY","CHM"],"perSubject":5,"durationMinutes":10}'
 ```
 
-## Status: please read
+## Verification and sample content
 
-This slice was written without network access, so **`npm install`, the TypeScript build, Prisma migrations and the HTTP endpoints have not been run end-to-end**. What *was* executed: the import validator and fingerprinting logic (including all 20 rows of the sample CSV), and the sample files were generated programmatically. Expect to fix a few small compile or typing issues on first build; `npm run build` and `npm test` in CI (`.github/workflows/ci.yml`) will surface them quickly. Do not skip a real end-to-end pass before building clients on it.
+CI builds both applications and runs unit, migration and session integration tests. From `apps/api`, run `npm run build`, `npm run test:migrations` and `npm run test:integration` to exercise the session service against an isolated PostgreSQL simulator. Apply the migrations to your production database and verify a full HTTP session before launch. The included sample questions cover JAMB. Import published questions for the other boards and for any additional subjects you plan to offer.
 
 ## Roadmap
 
 1. **Next:** e2e tests (supertest + a throwaway Postgres), refresh tokens + phone OTP, admin question editor endpoints (create/edit single question), materials and syllabus modules.
-2. React/TypeScript PWA (`apps/web`) with IndexedDB + the sync queue against these endpoints, replacing `apps/web-demo`.
+2. Extend the React PWA with learning materials and additional student tools.
 3. Paystack/Flutterwave subscriptions, Services Hub guides, Android (Capacitor) and Windows (Tauri) shells, Centre Mode.
 
 ## Legal / content notes

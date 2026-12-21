@@ -20,6 +20,11 @@ export class SessionsController {
     return this.svc.history(u.id);
   }
 
+  @Get(':id')
+  resume(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.resume(u.id, id);
+  }
+
   @Put(':id/answers')
   sync(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SyncAnswersDto) {
     return this.svc.syncAnswers(u.id, id, dto.answers);

@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react';
+import { api, messageOf } from './api';
+import { saveSession } from './storage';
+import type { AuthState, ExamBody, Feedback, HistoryItem, Mode, Option, Session } from './types';
+import { HeroArt, Icon } from './visuals';
+
+export const navigate = (route: string) => { window.location.hash = '/' + route; };
+export const examDetails: Record<string, { title: string; subtitle: string; tone: string; icon: string }> = {
+  JAMB: { title: 'JAMB', subtitle: 'University entrance', tone: 'violet', icon: 'target' },
+  WAEC: { title: 'WAEC', subtitle: 'Senior school certificate', tone: 'mint', icon: 'book' },
+  NECO: { title: 'NECO', subtitle: 'National examinations', tone: 'peach', icon: 'layers' }
+};
+export function detail(code: string) {
+  return examDetails[code] || { title: code, subtitle: 'Exam practice', tone: 'violet', icon: 'clipboard' };
+}
+export function ExamCard({ code, onClick, selected = false }: { code: string; onClick: () => void; selected?: boolean }) {
+  const d = detail(code);
+  return <button className={'exam-card ' + (selected ? 'selected' : '')} onClick={onClick} aria-pressed={selected}>
+    <span className={'tile-icon ' + d.tone}><Icon name={d.icon} size={25}/></span>
+    <span className="exam-card-text"><strong>{d.title}</strong><small>{d.subtitle}</small></span>
+    <Icon name={selected ? 'check' : 'chevron'} className="card-arrow" size={19}/>
+  </button>;
+}
+export function SectionHeading({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
+  return <div className="section-heading"><div><h2>{title}</h2>{description && <p>{description}</p>}</div>{action}</div>;
+}
+export function Empty({ icon = 'clipboard', title, text, action }: { icon?: string; title: string; text: string; action?: React.ReactNode }) {
+  return <div className="empty-state"><span className="empty-icon"><Icon name={icon} size={23}/></span><div><strong>{title}</strong><p>{text}</p>{action}</div></div>;
+}
+export function HistoryList({ items }: { items: HistoryItem[] }) {
+  return <div className="history-list">{items.map(item => <button className="history-row" key={item.id} onClick={() => navigate((item.status === 'SUBMITTED' ? 'result/' : 'session/') + item.id)}>
+    <span className={'tile-icon ' + detail(item.examBody.code).tone}><Icon name={item.status === 'SUBMITTED' ? 'award' : 'clipboard'}/></span>
+    <span className="history-info"><strong>{item.examBody.code} {item.mode === 'PRACTICE' ? 'practice' : 'exam'}</strong><small>{new Date(item.startedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} · {item.totalQuestions} questions</small></span>
+    <span className={'status-pill ' + (item.status === 'SUBMITTED' ? 'done' : 'progress')}>{item.status === 'SUBMITTED' ? 'Completed' : 'In progress'}</span>
+    <Icon name="chevron" size={18}/>
+  </button>)}</div>;
+}
+export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: HistoryItem[]; queued: number; auth: AuthState | null; onExam: (code: string) => void; onAuth: () => void }) {
+  const complete = history.filter(h => h.status === 'SUBMITTED').length;
+  const active = history.filter(h => h.status !== 'SUBMITTED').length;
+  const metrics = [
+    { icon: 'award', tone: 'violet', label: 'Completed sessions', value: auth ? complete : '—' },
+    { icon: 'clock', tone: 'mint', label: 'In progress', value: auth ? active : '—' },
+    { icon: 'cloud', tone: 'peach', label: 'Answers waiting to sync', value: queued }
+  ];
+  return <>
+    <section className="hero">
+      <div className="hero-copy"><span className="hero-tag"><Icon name="spark" size={14}/> STUDENT WORKSPACE</span>
+        <h1>Your next exam starts here.</h1>
+        <p>Build confidence with focused practice, past questions and progress you can track.</p>
+        <div className="hero-actions"><button className="button hero-button" onClick={() => navigate('practice')}>Start practice <Icon name="arrow" size={18}/></button>
+          <button className="hero-link" onClick={() => navigate('bank')}>Explore questions <Icon name="chevron" size={16}/></button></div>
+      </div><HeroArt/>
+    </section>
+    <section className="metrics" aria-label="Your progress">{metrics.map(m => <div className="metric-card" key={m.label}>
+      <span className={'tile-icon ' + m.tone}><Icon name={m.icon} size={22}/></span><div><strong>{m.value}</strong><small>{m.label}</small></div>
+    </div>)}</section>
+    <section className="page-section"><SectionHeading title="Choose an exam" description="Pick a board to begin a focused practice session."/>
+      <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} onClick={() => onExam(code)}/>)}</div>
+    </section>
+    <section className="page-section"><SectionHeading title="Recent activity" description="Your latest practice and exam sessions." action={<button className="text-button" onClick={() => navigate('results')}>View all <Icon name="arrow" size={16}/></button>}/>
+      <div className="panel">{history.length ? <HistoryList items={history.slice(0, 4)}/> :
+        <Empty title={auth ? 'No sessions yet' : 'Your progress will appear here'} text={auth ? 'Start a practice session to begin your activity history.' : 'Sign in to save sessions and track your results.'}
+          action={!auth ? <button className="text-button" onClick={onAuth}>Sign in <Icon name="arrow" size={16}/></button> : undefined}/>}</div>
+    </section>
+  </>;
+}
+export function PracticePage({ catalog, selectedExam, setSelectedExam, auth, onAuth }: { catalog: ExamBody[]; selectedExam: string; setSelectedExam: (s: string) => void; auth: AuthState | null; onAuth: () => void }) {
+  const body = catalog.find(b => b.code === selectedExam);
+  const [subjects, setSubjects] = useState<string[]>(selectedExam === 'JAMB' ? ['ENG'] : []);
+  const [mode, setMode] = useState<Mode>('PRACTICE');
+  const [count, setCount] = useState(5);
+  const [minutes, setMinutes] = useState(10);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { setSubjects(selectedExam === 'JAMB' ? ['ENG'] : []); setError(''); }, [selectedExam]);
+  function toggle(code: string) {
+    if (selectedExam === 'JAMB' && code === 'ENG') return;
+    setSubjects(old => old.includes(code) ? old.filter(s => s !== code) : [...old, code]);
+  }
+  const valid = !!body && (selectedExam === 'JAMB' ? subjects.length === 4 && subjects.includes('ENG') : subjects.length >= 1 && subjects.length <= 9);
+  async function start() {
+    if (!auth) { onAuth(); return; }
+    if (!valid) return;
+    setBusy(true); setError('');
+    try {
+      const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: {
+        exam: selectedExam, subjects, mode, ...(mode === 'PRACTICE' ? { perSubject: count, durationMinutes: minutes } : {})
+      } });
+      await saveSession(auth.user.id, session);
+      navigate('session/' + session.sessionId);
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+  }
+  return <div className="content-page">
+    <div className="page-title"><span className="eyebrow">PRACTICE SETUP</span><h1>Set up a session</h1><p>Choose your exam, subjects and pace.</p></div>
+    <section className="panel setup-panel"><div className="step-heading"><span>1</span><div><h2>Exam board</h2><p>Choose the exam you are preparing for.</p></div></div>
+      <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} selected={selectedExam === code} onClick={() => setSelectedExam(code)}/>)}</div>
+    </section>
+    <section className="panel setup-panel"><div className="step-heading"><span>2</span><div><h2>Subjects</h2><p>{selectedExam === 'JAMB' ? 'Select four subjects. English is compulsory.' : 'Select one to nine subjects.'} · {subjects.length} selected</p></div></div>
+      {body ? <div className="subject-chips">{body.subjects.map(s => <button key={s.id} className={'subject-chip ' + (subjects.includes(s.code) ? 'chosen' : '')} onClick={() => toggle(s.code)} disabled={selectedExam === 'JAMB' && s.code === 'ENG'}>
+        {subjects.includes(s.code) && <Icon name="check" size={15}/>} {s.name}{selectedExam === 'JAMB' && s.code === 'ENG' ? ' · Required' : ''}
+      </button>)}</div> : <p className="notice">Connect to the API to load available subjects.</p>}
+    </section>
+    <section className="panel setup-panel"><div className="step-heading"><span>3</span><div><h2>Session settings</h2><p>Pick a learning mode.</p></div></div>
+      <div className="mode-grid">{(['PRACTICE', 'EXAM'] as Mode[]).map(m => <button key={m} className={'mode-card ' + (mode === m ? 'chosen' : '')} onClick={() => setMode(m)}>
+        <Icon name={m === 'PRACTICE' ? 'book' : 'clipboard'}/><span><strong>{m === 'PRACTICE' ? 'Practice mode' : 'Exam mode'}</strong><small>{m === 'PRACTICE' ? 'See feedback as you answer.' : 'Review answers after submitting.'}</small></span>
+      </button>)}</div>
+      {mode === 'PRACTICE' && <div className="field-row"><label>Questions per subject<select value={count} onChange={e => setCount(Number(e.target.value))}>{[5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>
+        <label>Time limit<select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[10, 20, 30, 60].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label></div>}
+      {mode === 'EXAM' && <p className="notice">Exam mode uses the board’s configured question counts and duration. Available questions may be fewer.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="setup-footer"><span>Questions depend on the available question bank.</span><button className="button primary" disabled={!valid || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div>
+    </section>
+  </div>;
+}
+
+interface BankQuestion { id: string; stem: string; imageUrl: string | null; year: number | null; subject: { code: string; name: string }; options: Option[] }
+export function BankPage({ catalog, auth, onAuth }: { catalog: ExamBody[]; auth: AuthState | null; onAuth: () => void }) {
+  const [exam, setExam] = useState('JAMB');
+  const [subject, setSubject] = useState('');
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<BankQuestion[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState<Record<string, Feedback>>({});
+  useEffect(() => {
+    if (!auth) return;
+    let live = true;
+    setLoading(true); setError(''); setItems([]); setFeedback({}); setChoices({});
+    const query = new URLSearchParams({ exam, page: String(page), limit: '10', ...(subject ? { subject } : {}) });
+    api<{ items: BankQuestion[]; total: number }>('/questions?' + query, { token: auth.token })
+      .then(data => { if (live) { setItems(data.items); setTotal(data.total); } })
+      .catch(e => { if (live) setError(messageOf(e)); }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [auth, exam, subject, page]);
+  async function check(id: string) {
+    try {
+      const result = await api<Omit<Feedback, 'questionId'>>('/questions/' + id + '/check', { token: auth?.token, method: 'POST', body: { label: choices[id] } });
+      setFeedback(old => ({ ...old, [id]: { ...result, questionId: id } }));
+    } catch (e) { setError(messageOf(e)); }
+  }
+  return <div className="content-page"><div className="page-title"><span className="eyebrow">QUESTION LIBRARY</span><h1>Question bank</h1><p>Explore published questions and check your answers.</p></div>
+    {!auth ? <div className="panel"><Empty icon="book" title="Sign in to explore" text="Your account gives you access to the question bank." action={<button className="button primary" onClick={onAuth}>Sign in <Icon name="arrow" size={16}/></button>}/></div> : <>
+      <div className="panel filter-bar"><label>Exam board<select value={exam} onChange={e => { setExam(e.target.value); setSubject(''); setPage(1); }}>{Object.keys(examDetails).map(c => <option key={c}>{c}</option>)}</select></label>
+        <label>Subject<select value={subject} onChange={e => { setSubject(e.target.value); setPage(1); }}><option value="">All subjects</option>{catalog.find(b => b.code === exam)?.subjects.map(s => <option key={s.id} value={s.code}>{s.name}</option>)}</select></label></div>
+      {loading && <p className="notice">Loading questions…</p>}{error && <p className="error" role="alert">{error}</p>}
+      {!loading && !error && !items.length && <div className="panel"><Empty title="No questions found" text="Try a different subject or check back when questions are published."/></div>}
+      <div className="question-stack">{items.map((q, i) => <article className="panel question-panel" key={q.id}><div className="question-meta"><span>{q.subject.name}</span><span>Question {(page - 1) * 10 + i + 1}</span></div><h2>{q.stem}</h2>
+        {q.imageUrl && <img className="question-image" src={q.imageUrl} alt="Question illustration"/>}
+        <div className="options">{q.options.map(o => <button key={o.label} className={'option ' + (choices[q.id] === o.label ? 'chosen' : '')} onClick={() => { setChoices(old => ({ ...old, [q.id]: o.label })); setFeedback(old => { const copy = { ...old }; delete copy[q.id]; return copy; }); }}><b>{o.label}</b>{o.text}</button>)}</div>
+        <button className="button secondary" disabled={!choices[q.id]} onClick={() => check(q.id)}>Check answer</button>
+        {feedback[q.id] && <p className={'feedback ' + (feedback[q.id].correct ? 'correct' : 'incorrect')}>{feedback[q.id].correct ? 'Correct!' : 'Correct answer: ' + feedback[q.id].correctLabel} {feedback[q.id].explanation}</p>}
+      </article>)}</div>
+      {total > 10 && <div className="pagination"><button className="button secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {Math.ceil(total / 10)}</span><button className="button secondary" disabled={page * 10 >= total} onClick={() => setPage(page + 1)}>Next</button></div>}
+    </>}
+  </div>;
+}
+export function ResultsPage({ history, auth, onAuth }: { history: HistoryItem[]; auth: AuthState | null; onAuth: () => void }) {
+  return <div className="content-page"><div className="page-title"><span className="eyebrow">YOUR RECORD</span><h1>My results</h1><p>Review completed sessions or continue a session in progress.</p></div>
+    <div className="panel">{!auth ? <Empty icon="chart" title="Sign in to see your results" text="Your sessions are linked to your student account." action={<button className="button primary" onClick={onAuth}>Sign in</button>}/> :
+      history.length ? <HistoryList items={history}/> : <Empty icon="chart" title="No results yet" text="Complete a session to see your scores here." action={<button className="text-button" onClick={() => navigate('practice')}>Start practice <Icon name="arrow" size={16}/></button>}/>}</div>
+  </div>;
+}

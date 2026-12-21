@@ -5,6 +5,7 @@ import { QuestionStatus, SessionMode, SessionStatus } from '@prisma/client';
 import { shuffle } from '../common/shuffle';
 import { PrismaService } from '../prisma/prisma.service';
 import { EXAM_RULES } from './exam-rules';
+import { readSnapshot, storedSnapshot } from './session-snapshot';
 import { AnswerItemDto, StartSessionDto, SubmitDto } from './sessions.dto';
 
 const GRACE_MS = 60_000; // tolerance for clock drift and late offline syncs
@@ -43,7 +44,9 @@ export class SessionsService {
     // Random sample of PUBLISHED questions per subject (fine up to tens of thousands of rows per subject).
     const picked: { subject: (typeof subjects)[number]; ids: string[] }[] = [];
     for (const subject of subjects) {
-      const want = rule.perSubject?.[subject.code] ?? dto.perSubject ?? rule.defaultPerSubject;
+      const want = dto.mode === SessionMode.PRACTICE && dto.perSubject
+        ? dto.perSubject
+        : rule.perSubject?.[subject.code] ?? dto.perSubject ?? rule.defaultPerSubject;
       const pool = await this.prisma.question.findMany({
         where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED },
         select: { id: true },
@@ -57,19 +60,19 @@ export class SessionsService {
     const rows = picked.flatMap((p) =>
       p.ids.map((questionId) => ({ questionId, subjectId: p.subject.id, position: ++position })),
     );
+    const questions = await this.prisma.question.findMany({
+      where: { id: { in: rows.map((r) => r.questionId) } },
+      select: { id: true, stem: true, imageUrl: true, explanation: true, options: { orderBy: { label: 'asc' }, select: { label: true, text: true, isCorrect: true } } },
+    });
+    const byId = new Map(questions.map((q) => [q.id, q]));
     const session = await this.prisma.examSession.create({
       data: {
         userId, examBodyId: body.id, mode: dto.mode, durationSec, totalQuestions: rows.length,
-        questions: { create: rows },
+        questions: { create: rows.map((r) => ({ ...r, snapshot: storedSnapshot(byId.get(r.questionId)) })) },
       },
     });
 
-    // Correct answers are never sent to the device.
-    const questions = await this.prisma.question.findMany({
-      where: { id: { in: rows.map((r) => r.questionId) } },
-      select: { id: true, stem: true, imageUrl: true, options: { orderBy: { label: 'asc' }, select: { label: true, text: true } } },
-    });
-    const byId = new Map(questions.map((q) => [q.id, q]));
+    // Only the question text and choices are returned to the student.
     const posOf = new Map(rows.map((r) => [r.questionId, r.position]));
 
     return {
@@ -82,7 +85,10 @@ export class SessionsService {
       subjects: picked.map((p) => ({
         code: p.subject.code,
         name: p.subject.name,
-        questions: p.ids.map((id) => ({ position: posOf.get(id), ...byId.get(id) })),
+        questions: p.ids.map((id) => {
+          const q = byId.get(id);
+          return { id, position: posOf.get(id), stem: q.stem, imageUrl: q.imageUrl, options: q.options.map(({ label, text }) => ({ label, text })) };
+        }),
       })),
     };
   }
@@ -125,6 +131,47 @@ export class SessionsService {
     });
   }
 
+  /** Restore a session and its saved answers on another device. */
+  async resume(userId: string, sessionId: string) {
+    const session = await this.owned(userId, sessionId);
+    if (session.status === SessionStatus.SUBMITTED) {
+      return { sessionId, status: session.status };
+    }
+    const data = await this.prisma.examSession.findUniqueOrThrow({
+      where: { id: sessionId },
+      include: {
+        examBody: true,
+        answers: true,
+        questions: {
+          orderBy: { position: 'asc' },
+          include: {
+            subject: true,
+            question: { include: { options: { orderBy: { label: 'asc' }, select: { label: true, text: true, isCorrect: true } } } },
+          },
+        },
+      },
+    });
+    const subjects = new Map<string, { code: string; name: string; questions: any[] }>();
+    for (const row of data.questions) {
+      if (!subjects.has(row.subjectId)) {
+        subjects.set(row.subjectId, { code: row.subject.code, name: row.subject.name, questions: [] });
+      }
+      const { stem, imageUrl, options } = readSnapshot(row.snapshot, row.question);
+      subjects.get(row.subjectId).questions.push({
+        id: row.questionId, stem, imageUrl, options: options.map(({ label, text }) => ({ label, text })), position: row.position,
+      });
+    }
+    return {
+      sessionId, status: data.status, exam: data.examBody.code, mode: data.mode,
+      startedAt: data.startedAt, durationSec: data.durationSec,
+      deadline: new Date(data.startedAt.getTime() + data.durationSec * 1000),
+      subjects: [...subjects.values()],
+      answers: data.answers.map((a) => ({
+        questionId: a.questionId, optionLabel: a.optionLabel, flagged: a.flagged, clientUpdatedAt: a.clientUpdatedAt,
+      })),
+    };
+  }
+
   // ---------------------------------------------------------------- internals
 
   private async owned(userId: string, id: string) {
@@ -137,76 +184,91 @@ export class SessionsService {
     if (!items.length) return { accepted: 0, ignored: 0, rejected: [], feedback: [] };
     const deadline = session.startedAt.getTime() + session.durationSec * 1000 + GRACE_MS;
 
-    const sq = await this.prisma.sessionQuestion.findMany({ where: { sessionId: session.id }, select: { questionId: true } });
-    const allowed = new Set(sq.map((x) => x.questionId));
-    const ids = [...new Set(items.map((i) => i.questionId))].filter((id) => allowed.has(id));
-
-    const options = await this.prisma.option.findMany({
-      where: { questionId: { in: ids } },
-      select: { questionId: true, label: true, isCorrect: true },
+    const sq = await this.prisma.sessionQuestion.findMany({
+      where: { sessionId: session.id },
+      select: {
+        questionId: true, snapshot: true,
+        question: { select: { stem: true, imageUrl: true, explanation: true, options: { select: { label: true, text: true, isCorrect: true } } } },
+      },
     });
+    const allowed = new Set(sq.map((x) => x.questionId));
+    const snapshots = new Map(sq.map((row) => [row.questionId, readSnapshot(row.snapshot, row.question)]));
     const labels = new Map<string, Set<string>>();
     const correct = new Map<string, string>();
-    for (const o of options) {
-      if (!labels.has(o.questionId)) labels.set(o.questionId, new Set());
-      labels.get(o.questionId).add(o.label);
-      if (o.isCorrect) correct.set(o.questionId, o.label);
+    for (const [id, snapshot] of snapshots) {
+      labels.set(id, new Set(snapshot.options.map((o) => o.label)));
+      const right = snapshot.options.find((o) => o.isCorrect);
+      if (right) correct.set(id, right.label);
     }
-    const existing = await this.prisma.sessionAnswer.findMany({ where: { sessionId: session.id, questionId: { in: ids } } });
+    const existing = await this.prisma.sessionAnswer.findMany({
+      where: { sessionId: session.id, questionId: { in: [...new Set(items.map((item) => item.questionId))] } },
+    });
     const lastSeen = new Map(existing.map((e) => [e.questionId, e.clientUpdatedAt.getTime()]));
 
     const writes = [];
     const rejected: { questionId: string; reason: string }[] = [];
     const applied: AnswerItemDto[] = [];
+    const practiceAnswers = new Map<string, AnswerItemDto>();
     let ignored = 0;
 
-    // Oldest first, so several edits to one question in a batch resolve to the newest.
-    const ordered = [...items].sort((a, b) => Date.parse(a.clientUpdatedAt) - Date.parse(b.clientUpdatedAt));
+    // Use a consistent question order across batches and apply each question's edits oldest first.
+    const ordered = [...items].sort((a, b) =>
+      a.questionId.localeCompare(b.questionId) || Date.parse(a.clientUpdatedAt) - Date.parse(b.clientUpdatedAt));
     for (const item of ordered) {
       const t = Date.parse(item.clientUpdatedAt);
       if (!allowed.has(item.questionId)) { rejected.push({ questionId: item.questionId, reason: 'not_in_session' }); continue; }
       if (item.optionLabel && !labels.get(item.questionId)?.has(item.optionLabel)) { rejected.push({ questionId: item.questionId, reason: 'invalid_option' }); continue; }
       if (t > deadline) { rejected.push({ questionId: item.questionId, reason: 'after_deadline' }); continue; }
+      // Return practice feedback on a replay as well, including after a lost response.
+      if (item.optionLabel) practiceAnswers.set(item.questionId, item);
+      else practiceAnswers.delete(item.questionId);
       if ((lastSeen.get(item.questionId) ?? -1) >= t) { ignored++; continue; } // stale or replayed
       lastSeen.set(item.questionId, t);
 
       const when = new Date(t);
+      // The conditional update keeps a concurrent older request from replacing a newer edit.
       writes.push(
-        this.prisma.sessionAnswer.upsert({
-          where: { sessionId_questionId: { sessionId: session.id, questionId: item.questionId } },
-          update: {
+        this.prisma.sessionAnswer.createMany({
+          data: [{
+            sessionId: session.id, questionId: item.questionId, optionLabel: item.optionLabel ?? null,
+            flagged: item.flagged ?? false, timeSpentMs: item.timeSpentMs ?? 0, clientUpdatedAt: when,
+          }],
+          skipDuplicates: true,
+        }),
+        this.prisma.sessionAnswer.updateMany({
+          where: { sessionId: session.id, questionId: item.questionId, clientUpdatedAt: { lt: when } },
+          data: {
             ...(item.optionLabel !== undefined ? { optionLabel: item.optionLabel } : {}),
             ...(item.flagged !== undefined ? { flagged: item.flagged } : {}),
             ...(item.timeSpentMs !== undefined ? { timeSpentMs: item.timeSpentMs } : {}),
             clientUpdatedAt: when,
           },
-          create: {
-            sessionId: session.id, questionId: item.questionId, optionLabel: item.optionLabel ?? null,
-            flagged: item.flagged ?? false, timeSpentMs: item.timeSpentMs ?? 0, clientUpdatedAt: when,
-          },
         }),
       );
       applied.push(item);
     }
-    if (writes.length) await this.prisma.$transaction(writes);
+    if (writes.length) {
+      const counts = await this.prisma.$transaction(writes);
+      for (let i = applied.length - 1; i >= 0; i--) {
+        if (!counts[i * 2].count && !counts[i * 2 + 1].count) {
+          applied.splice(i, 1);
+          ignored++;
+        }
+      }
+    }
 
     // Practice mode gives instant feedback; exam mode reveals nothing until submit.
     let feedback: { questionId: string; correct: boolean; correctLabel: string; explanation: string | null }[] = [];
     if (session.mode === SessionMode.PRACTICE) {
-      const answered = applied.filter((a) => a.optionLabel);
-      const qs = await this.prisma.question.findMany({
-        where: { id: { in: answered.map((a) => a.questionId) } },
-        select: { id: true, explanation: true },
-      });
-      const expl = new Map(qs.map((q) => [q.id, q.explanation]));
+      const answered = [...practiceAnswers.values()];
       feedback = answered.map((a) => ({
         questionId: a.questionId,
         correct: correct.get(a.questionId) === a.optionLabel,
         correctLabel: correct.get(a.questionId),
-        explanation: expl.get(a.questionId) ?? null,
+        explanation: snapshots.get(a.questionId)?.explanation ?? null,
       }));
     }
-    return { accepted: writes.length, ignored, rejected, feedback };
+    return { accepted: applied.length, ignored, rejected, feedback };
   }
 
   /** Score = per-subject percentage (0-100); total = sum of subjects (JAMB: out of 400). */
@@ -227,7 +289,8 @@ export class SessionsService {
 
     const review = s.questions.map((sq) => {
       const a = answers.get(sq.questionId);
-      const right = sq.question.options.find((o) => o.isCorrect);
+      const snapshot = readSnapshot(sq.snapshot, sq.question);
+      const right = snapshot.options.find((o) => o.isCorrect);
       const isCorrect = !!a?.optionLabel && a.optionLabel === right?.label;
       const b = bySubject.get(sq.subjectId) ?? { code: sq.subject.code, name: sq.subject.name, correct: 0, total: 0 };
       b.total++;
@@ -237,13 +300,14 @@ export class SessionsService {
         position: sq.position,
         questionId: sq.questionId,
         subject: sq.subject.code,
-        stem: sq.question.stem,
-        options: sq.question.options.map((o) => ({ label: o.label, text: o.text })),
+        stem: snapshot.stem,
+        imageUrl: snapshot.imageUrl,
+        options: snapshot.options.map((o) => ({ label: o.label, text: o.text })),
         yourAnswer: a?.optionLabel ?? null,
         correctAnswer: right?.label ?? null,
         isCorrect,
         flagged: a?.flagged ?? false,
-        explanation: sq.question.explanation,
+        explanation: snapshot.explanation,
       };
     });
 
