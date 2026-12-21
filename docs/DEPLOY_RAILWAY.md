@@ -17,6 +17,8 @@ The database stays on Supabase; Railway runs only the NestJS API (from `apps/api
    - `JWT_SECRET`
    - `NODE_ENV=production`
    - `CORS_ORIGINS` (your web app origins, comma-separated)
+   - `KTECH_API_KEY` (K-Tech partner API key)
+   - `KTECH_FULFILLMENT_ENABLED=false` until the payment review process is ready. Set to `true` to let staff-confirmed orders call K-Tech.
    - Optional `ENABLE_DOCS=true` to expose `/docs`
    - Do not set `PORT`; Railway provides it.
 5. Settings > Networking > Generate Domain. Check `https://<domain>/v1/health`, then `/v1/exam-bodies`.

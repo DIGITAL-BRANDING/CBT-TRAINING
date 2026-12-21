@@ -4,6 +4,7 @@ import { BoardLogo, CheckerSample } from './BoardArtwork';
 import { usePortalContent } from './PortalProvider';
 import { displayNaira } from './portal-content';
 import './result-services.css';
+import { JambOrderForm } from './ServiceDirectory';
 
 export function ServiceHighlights() {
   const { services } = usePortalContent();
@@ -49,7 +50,7 @@ function ServiceLink({ title, description, icon, href, board }: { title: string;
   </a>;
 }
 
-export function ResultServicesPage({ parts }: { parts: string[] }) {
+export function ResultServicesPage({ parts, auth, onAuth }: { parts: string[]; auth: import('./types').AuthState | null; onAuth: () => void }) {
   const { services } = usePortalContent();
   const kind = parts[1];
   const board = parts[2];
@@ -62,10 +63,8 @@ export function ResultServicesPage({ parts }: { parts: string[] }) {
   if (kind === 'jamb') return <div className="content-page services-page">
     <a className="text-button service-back" href="#/services">← All result services</a>
     <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>JAMB services</h1><p>Explore available candidate services.</p></div>
-    <section className="panel service-detail"><span className="service-link-icon"><Icon name="briefcase" size={24}/></span>
-      <h2>JAMB e-Facility</h2><p>K-Tech services are not connected yet. Visit the official JAMB portal for services available to your candidate profile.</p>
-      <a className="button primary" href={resultResources.JAMB.result} target="_blank" rel="noopener noreferrer">Open JAMB e-Facility <Icon name="external" size={17}/></a>
-    </section>
+    <JambOrderForm auth={auth} onAuth={onAuth}/>
+    <p className="notice">You can also use the official JAMB e-Facility to see options linked to your candidate profile. <a href={resultResources.JAMB.result} target="_blank" rel="noopener noreferrer">Open JAMB e-Facility</a></p>
   </div>;
   const selected: ResultBoard | undefined = kind === 'token' && isTokenBoard(board) ? board : kind === 'check' && isResultBoard(board) ? board : undefined;
   if (selected) {

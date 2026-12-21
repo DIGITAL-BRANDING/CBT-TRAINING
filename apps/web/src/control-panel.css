@@ -36,5 +36,7 @@
 .control-add{display:flex;flex-direction:column;gap:12px;background:#f8f8fd;border:1px solid var(--line);border-radius:12px;padding:14px}
 .control-add h3{font-size:16px;margin:0}
 .control-product{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);background:#f9f9fe;border-radius:11px;padding:12px}
+.admin-order-list{display:grid;gap:12px}.admin-order{display:grid;gap:12px;border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfbfe}
+.admin-order-heading{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.admin-order-heading strong,.admin-order-heading small{display:block}.admin-order-heading small{margin-top:5px;color:var(--muted);font-size:12px}.admin-order-heading>span{white-space:nowrap;padding:5px 8px;border-radius:30px;background:#f0effb;color:#4337aa;font-size:11px;font-weight:700}
 @media(max-width:800px){.control-layout{flex-direction:column}.control-nav{width:100%;position:static;flex-direction:row;overflow-x:auto}.control-nav button{white-space:nowrap}.control-body{width:100%}}
 @media(max-width:600px){.control-section{padding:15px}.control-summary,.control-fields{grid-template-columns:1fr}.control-toolbar{width:100%}.directory-row{align-items:flex-start;flex-direction:column}}

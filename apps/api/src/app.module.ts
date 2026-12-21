@@ -9,6 +9,7 @@ import { QuestionsModule } from './questions/questions.module';
 import { ImportModule } from './import/import.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { HealthController } from './health.controller';
+import { StudentServicesModule } from './student-services/student-services.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { HealthController } from './health.controller';
     QuestionsModule,
     ImportModule,
     SessionsModule,
+    StudentServicesModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

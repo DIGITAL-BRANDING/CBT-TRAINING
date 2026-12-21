@@ -11,7 +11,7 @@ import Landing from './landing';
 import { ResultServicesPage } from './ResultServices';
 import { AdminWorkspace } from './ControlPanel';
 import { usePortalContent } from './PortalProvider';
-import { ExamPinsPage, VtuPage } from './ServiceDirectory';
+import { ExamPinsPage, ServiceOrdersPage, VtuPage } from './ServiceDirectory';
 import './workspace-navigation.css';
 
 const links = [
@@ -24,13 +24,14 @@ const links = [
   { route: 'services/check', label: 'Result checking', icon: 'search' },
   { route: 'services/jamb', label: 'JAMB services', icon: 'briefcase' },
   { route: 'vtu', label: 'VTU services', icon: 'layers' },
-  { route: 'wallet', label: 'Wallet', icon: 'briefcase' }
+  { route: 'wallet', label: 'Wallet', icon: 'briefcase' },
+  { route: 'orders', label: 'My service orders', icon: 'clipboard' },
 ];
 const navigationGroups = [
   { label: 'Overview', routes: ['overview'] },
   { label: 'Exam workspace', routes: ['practice', 'bank', 'results'] },
   { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu', 'services'] },
-  { label: 'Account', routes: ['wallet'] },
+  { label: 'Account', routes: ['wallet', 'orders'] },
 ];
 function routeFromHash() {
   if (!window.location.hash && /^\/board\/?$/.test(window.location.pathname)) return 'board';
@@ -154,9 +155,10 @@ export default function App() {
   if (section === 'practice') content = <PracticePage catalog={catalog} selectedExam={selectedExam} setSelectedExam={changeExam} preset={practicePreset} auth={auth} onAuth={openAuth}/>;
   else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
-  else if (section === 'services') content = <ResultServicesPage parts={route.split('/')}/>;
+  else if (section === 'services') content = <ResultServicesPage parts={route.split('/')} auth={auth} onAuth={openAuth}/>;
   else if (section === 'pins') content = <ExamPinsPage/>;
-  else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]}/>;
+  else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
+  else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'wallet') content = <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Wallet</h1><p>Wallet details for your student account.</p></div>
     <section className="panel service-detail"><span className="service-link-icon"><Icon name="briefcase" size={24}/></span><h2>Wallet not connected</h2><p>Balances and funding are unavailable until a wallet provider is connected.</p></section></div>;
   else if (section === 'session' && route.split('/')[1]) content = <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
