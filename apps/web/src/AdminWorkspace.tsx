@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { api, messageOf } from './api';
 import type { AuthState } from './types';
 import { Icon } from './visuals';
-import { resultBoards } from './result-services';
 import './admin-workspace.css';
 
 type ImportReport = {
@@ -18,7 +17,7 @@ function downloadTemplate() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function AdminWorkspace({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
+export function QuestionImports({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [publish, setPublish] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
@@ -40,9 +39,7 @@ export function AdminWorkspace({ auth, onAuth }: { auth: AuthState | null; onAut
     finally { setBusy(false); }
   }
 
-  return <div className="content-page admin-workspace">
-    <div className="page-title"><span className="eyebrow">STAFF WORKSPACE</span><h1>Admin dashboard</h1>
-      <p>Manage question imports and view the status of student services.</p></div>
+  return <div className="content-page">
     {!auth && <div className="banner admin-signin"><span>Sign in with an existing staff account to import questions.</span>
       <button className="button primary" onClick={onAuth}>Sign in</button></div>}
     <section className="panel admin-section">
@@ -64,9 +61,6 @@ export function AdminWorkspace({ auth, onAuth }: { auth: AuthState | null; onAut
         {!!report.errors.length && <ul>{report.errors.map((item, index) => <li key={index}>Row {item.row} · {item.messages.join('. ')}</li>)}</ul>}
         {report.errorsTruncated && <p>Additional errors were omitted from the report.</p>}
       </div>}
-    </section>
-    <section className="panel admin-section"><h2>Result services</h2><p>K-Tech integration is awaiting provider documentation.</p>
-      <div className="admin-service-list">{resultBoards.map(board => <div key={board}><strong>{board}</strong><span>Not connected</span></div>)}</div>
     </section>
   </div>;
 }

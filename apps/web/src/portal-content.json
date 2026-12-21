@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "landing": {
+    "announcement": "WAEC & NECO study areas",
+    "announcementDetail": "Science, Arts, Commerce and more",
+    "headline": "Exam practice for every Nigerian student.",
+    "description": "Choose your exam, practise by subject and follow your progress in one study workspace.",
+    "showPopular": true,
+    "showHowItWorks": true,
+    "showOffline": true
+  },
+  "exams": {
+    "WAEC": "West African school certificate",
+    "NECO": "National school certificate",
+    "JAMB": "University entrance practice"
+  },
+  "popular": {
+    "JAMB": [
+      { "code": "ENG", "name": "English Language", "area": "ALL" },
+      { "code": "MTH", "name": "Mathematics", "area": "ALL" },
+      { "code": "PHY", "name": "Physics", "area": "SCIENCE" },
+      { "code": "CHM", "name": "Chemistry", "area": "SCIENCE" },
+      { "code": "BIO", "name": "Biology", "area": "SCIENCE" },
+      { "code": "ECO", "name": "Economics", "area": "COMMERCE" },
+      { "code": "GOV", "name": "Government", "area": "ARTS" }
+    ],
+    "WAEC": [
+      { "code": "ENG", "name": "English Language", "area": "ALL" },
+      { "code": "MTH", "name": "General Mathematics", "area": "ALL" },
+      { "code": "BIO", "name": "Biology", "area": "SCIENCE" },
+      { "code": "PHY", "name": "Physics", "area": "SCIENCE" },
+      { "code": "ECO", "name": "Economics", "area": "COMMERCE" },
+      { "code": "LIT", "name": "Literature in English", "area": "ARTS" },
+      { "code": "ACC", "name": "Financial Accounting", "area": "COMMERCE" }
+    ],
+    "NECO": [
+      { "code": "ENG", "name": "English Language", "area": "ALL" },
+      { "code": "MTH", "name": "General Mathematics", "area": "ALL" },
+      { "code": "PHY", "name": "Physics", "area": "SCIENCE" },
+      { "code": "CHM", "name": "Chemistry", "area": "SCIENCE" },
+      { "code": "CIV", "name": "Civic Education", "area": "ALL" },
+      { "code": "LIT", "name": "Literature in English", "area": "ARTS" },
+      { "code": "GOV", "name": "Government", "area": "ARTS" }
+    ]
+  },
+  "services": {
+    "showTokens": true,
+    "showChecking": true,
+    "showJamb": true,
+    "tokens": {
+      "NECO": { "visible": true, "displayPrice": "" },
+      "WAEC": { "visible": true, "displayPrice": "" },
+      "NABTEB": { "visible": true, "displayPrice": "" },
+      "NBAIS": { "visible": true, "displayPrice": "" }
+    },
+    "checkBoards": { "WAEC": true, "NECO": true, "NABTEB": true, "JAMB": true, "NBAIS": true },
+    "showVtu": true
+  },
+  "dashboard": {
+    "headline": "Your next exam starts here.",
+    "description": "Build confidence with focused practice, past questions and progress you can track.",
+    "showExams": true,
+    "showServices": true,
+    "showActivity": true
+  },
+  "settings": {
+    "siteName": "Kindness CBT",
+    "accent": "#3218b3",
+    "supportEmail": ""
+  }
+}

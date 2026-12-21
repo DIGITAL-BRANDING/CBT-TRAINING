@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { api, messageOf } from './api';
 import { saveSession } from './storage';
 import type { AuthState, ExamBody, Feedback, HistoryItem, Mode, Option, Session } from './types';
-import { HeroArt, Icon } from './visuals';
+import { Icon } from './visuals';
 import { StudyAreaPicker } from './StudyAreaPicker';
 import { hasStudyAreas, isGeneral, readStudyArea, rememberStudyArea, subjectsForArea, type PracticePreset, type StudyArea } from './study-areas';
 import { ServicesPanel } from './ResultServices';
+import { usePortalContent } from './PortalProvider';
+import { portalExams, type PortalExam } from './portal-content';
 
 export const navigate = (route: string) => { window.location.hash = '/' + route; };
 export const examDetails: Record<string, { title: string; subtitle: string; tone: string; icon: string }> = {
@@ -17,10 +19,11 @@ export function detail(code: string) {
   return examDetails[code] || { title: code, subtitle: 'Exam practice', tone: 'violet', icon: 'clipboard' };
 }
 export function ExamCard({ code, onClick, selected = false }: { code: string; onClick: () => void; selected?: boolean }) {
+  const { exams } = usePortalContent();
   const d = detail(code);
   return <button className={'exam-card ' + (selected ? 'selected' : '')} onClick={onClick} aria-pressed={selected}>
     <span className={'tile-icon ' + d.tone}><Icon name={d.icon} size={25}/></span>
-    <span className="exam-card-text"><strong>{d.title}</strong><small>{d.subtitle}</small></span>
+    <span className="exam-card-text"><strong>{d.title}</strong><small>{portalExams.includes(code as PortalExam) ? exams[code as PortalExam] : d.subtitle}</small></span>
     <Icon name={selected ? 'check' : 'chevron'} className="card-arrow" size={19}/>
   </button>;
 }
@@ -39,6 +42,7 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
   </button>)}</div>;
 }
 export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: HistoryItem[]; queued: number; auth: AuthState | null; onExam: (code: string) => void; onAuth: () => void }) {
+  const { dashboard } = usePortalContent();
   const complete = history.filter(h => h.status === 'SUBMITTED').length;
   const active = history.filter(h => h.status !== 'SUBMITTED').length;
   const metrics = [
@@ -47,26 +51,27 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
     { icon: 'cloud', tone: 'peach', label: 'Answers waiting to sync', value: queued }
   ];
   return <>
-    <section className="hero">
+    <section className="hero dashboard-hero">
       <div className="hero-copy"><span className="hero-tag"><Icon name="spark" size={14}/> STUDENT WORKSPACE</span>
-        <h1>Your next exam starts here.</h1>
-        <p>Build confidence with focused practice, past questions and progress you can track.</p>
+        <h1>{dashboard.headline}</h1>
+        <p>{dashboard.description}</p>
         <div className="hero-actions"><button className="button hero-button" onClick={() => navigate('practice')}>Start practice <Icon name="arrow" size={18}/></button>
           <button className="hero-link" onClick={() => navigate('bank')}>Explore questions <Icon name="chevron" size={16}/></button></div>
-      </div><HeroArt/>
+      </div>
+      <div className="dashboard-wallet"><span>WALLET</span><strong>Not connected</strong><button onClick={() => navigate('wallet')}>Wallet details <Icon name="arrow" size={16}/></button></div>
     </section>
     <section className="metrics" aria-label="Your progress">{metrics.map(m => <div className="metric-card" key={m.label}>
       <span className={'tile-icon ' + m.tone}><Icon name={m.icon} size={22}/></span><div><strong>{m.value}</strong><small>{m.label}</small></div>
     </div>)}</section>
-    <section className="page-section"><SectionHeading title="Choose an exam" description="Pick a board to begin a focused practice session."/>
+    {dashboard.showExams && <section className="page-section"><SectionHeading title="Choose an exam" description="Pick a board to begin a focused practice session."/>
       <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} onClick={() => onExam(code)}/>)}</div>
-    </section>
-    <ServicesPanel/>
-    <section className="page-section"><SectionHeading title="Recent activity" description="Your latest practice and exam sessions." action={<button className="text-button" onClick={() => navigate('results')}>View all <Icon name="arrow" size={16}/></button>}/>
+    </section>}
+    {dashboard.showServices && <ServicesPanel/>}
+    {dashboard.showActivity && <section className="page-section"><SectionHeading title="Recent activity" description="Your latest practice and exam sessions." action={<button className="text-button" onClick={() => navigate('results')}>View all <Icon name="arrow" size={16}/></button>}/>
       <div className="panel">{history.length ? <HistoryList items={history.slice(0, 4)}/> :
         <Empty title={auth ? 'No sessions yet' : 'Your progress will appear here'} text={auth ? 'Start a practice session to begin your activity history.' : 'Sign in to save sessions and track your results.'}
           action={!auth ? <button className="text-button" onClick={onAuth}>Sign in <Icon name="arrow" size={16}/></button> : undefined}/>}</div>
-    </section>
+    </section>}
   </>;
 }
 export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, auth, onAuth }: { catalog: ExamBody[]; selectedExam: string; setSelectedExam: (s: string) => void; preset: PracticePreset | null; auth: AuthState | null; onAuth: () => void }) {

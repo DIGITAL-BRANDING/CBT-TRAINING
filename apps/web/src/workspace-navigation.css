@@ -1,0 +1,22 @@
+.sidebar{padding:22px 15px 15px;background:#111b31}
+.sidebar .brand{padding:0 6px 22px;border-bottom:1px solid #303b55;margin-bottom:9px}
+.workspace-nav{overflow-y:auto;min-height:0;padding:0 2px 12px;scrollbar-width:thin;scrollbar-color:#3c4863 transparent}
+.workspace-nav .sidebar-label{font-size:10px;text-transform:uppercase;letter-spacing:.12em;padding:14px 10px 7px}
+.workspace-nav .side-nav{gap:3px}
+.workspace-nav .side-nav button{padding:10px 11px;gap:11px;font-size:14px;font-weight:580;border-radius:9px;color:#bac5db}
+.workspace-nav .side-nav button.active{background:#263653;color:#fff;box-shadow:inset 3px 0 var(--primary)}
+.sidebar-bottom{margin-top:auto;border-top:1px solid #303b55;padding:13px 4px 0}
+.sidebar-account{display:flex;align-items:center;gap:10px;min-width:0}
+.sidebar-account>span:last-child{min-width:0}.sidebar-account strong,.sidebar-account small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sidebar-account strong{font-size:14px}.sidebar-account small{font-size:12px;color:#a5b1cb;margin-top:2px}
+.sidebar-avatar{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border-radius:50%;background:#2b3955;color:#fff;font-weight:700}
+.sidebar-account-action{display:flex;align-items:center;gap:10px;color:#bdc8df;font-size:13px;margin-top:9px;padding:8px 4px}
+.sidebar-account-action:hover{color:#fff}
+.hero.dashboard-hero{min-height:225px;background:#111b31;border-radius:18px;justify-content:space-between;gap:20px;box-shadow:0 5px 16px #111b3120}
+.hero.dashboard-hero:before{background:radial-gradient(circle at 92% 20%,#ffffff12 0 65px,transparent 66px),radial-gradient(circle at 83% 105%,#ffffff0c 0 85px,transparent 86px);mask-image:none}
+.dashboard-hero .hero-copy{width:auto;flex:1}.dashboard-hero .hero-tag{border:0;background:none;padding:0;color:#b9c7e4}
+.dashboard-hero h1{font-size:clamp(26px,3vw,42px)}.dashboard-hero p{color:#c4cde1}
+.dashboard-wallet{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:155px;border:1px solid #ffffff28;border-radius:13px;padding:15px;background:#ffffff0b;z-index:1}
+.dashboard-wallet span{font-size:10px;letter-spacing:.13em;color:#b4c0d9;font-weight:700}.dashboard-wallet strong{font-size:16px}
+.dashboard-wallet button{display:flex;align-items:center;gap:5px;color:#e2e8f7;font-size:12px;padding:4px 0}
+@media(max-width:700px){.hero.dashboard-hero{flex-wrap:wrap;padding:20px;min-height:0}.dashboard-hero .hero-copy{flex-basis:100%}.dashboard-wallet{width:100%;min-width:0}.sidebar .brand{padding-bottom:18px}}

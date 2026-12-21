@@ -10,6 +10,6 @@ To connect the provider, obtain the K-Tech API documentation, including the serv
 
 ## Admin workspace
 
-Open `/board` on the frontend after deploying. The board workspace has its own page and has no link in the student sidebar or public footer. Sign in with an existing staff account to validate and save question imports. The import screen supports CSV and XLSX files up to 10 MB, with optional publishing after validation. The service status panel currently shows K-Tech as not connected.
+Open `/board` on the frontend after deploying. The board workspace has its own page and has no link in the student sidebar or public footer. Sign in with an existing staff account to validate and save question imports. The import screen supports CSV and XLSX files up to 10 MB, with optional publishing after validation. Portal content editing and deployment are described in [Control panel](CONTROL_PANEL.md).
 
 The existing import API handles staff permissions. See [Import format](IMPORT_FORMAT.md) for the supported columns.

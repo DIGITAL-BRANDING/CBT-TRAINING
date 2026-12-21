@@ -1,33 +1,43 @@
 import { checkPath, isResultBoard, isTokenBoard, resultBoards, resultResources, tokenBoards, tokenPath, type ResultBoard } from './result-services';
 import { Icon } from './visuals';
 import { BoardLogo, CheckerSample } from './BoardArtwork';
+import { usePortalContent } from './PortalProvider';
+import { displayNaira } from './portal-content';
 import './result-services.css';
 
 export function ServiceHighlights() {
+  const { services } = usePortalContent();
+  const tokens = tokenBoards.filter(board => services.showTokens && services.tokens[board].visible);
+  if (!tokens.length && !services.showChecking) return null;
   return <div className="service-highlights">
     <div className="board-picker-label second-label">RESULT SERVICES</div>
     <div className="board-picker-grid">
-      {tokenBoards.map((board, index) => <a key={board} className={'board-tile ' + ['mint', 'rose', 'sky'][index]} href={tokenPath(board)}>
+      {tokens.map((board, index) => <a key={board} className={'board-tile ' + ['mint', 'rose', 'sky', 'violet'][index]} href={tokenPath(board)}>
         <span className="board-tile-icon"><BoardLogo board={board}/></span>
-        <span className="board-tile-copy"><span><strong>{board} result checking token</strong></span><em>Token information</em></span>
+        <span className="board-tile-copy"><span><strong>{board} result checking token</strong></span><em>{displayNaira(services.tokens[board].displayPrice) || 'Token information'}</em></span>
         <Icon name="chevron" className="board-tile-arrow" size={16}/>
       </a>)}
-      <a className="board-tile violet" href={checkPath()}>
+      {services.showChecking && <a className="board-tile violet" href={checkPath()}>
         <span className="board-tile-icon"><Icon name="search" size={23}/></span>
         <span className="board-tile-copy"><span><strong>Result checking</strong></span><em className="result-board-caption">WAEC, NECO, NABTEB, JAMB & NBAIS</em></span>
         <Icon name="chevron" className="board-tile-arrow" size={16}/>
-      </a>
+      </a>}
     </div>
   </div>;
 }
 
 export function ServicesPanel() {
+  const { services } = usePortalContent();
+  const tokens = tokenBoards.filter(board => services.showTokens && services.tokens[board].visible);
+  if (!tokens.length && !services.showChecking && !services.showJamb && !services.showVtu) return null;
   return <section className="page-section services-panel">
     <div className="section-heading"><div><h2>Result services</h2><p>Find tokens and result checking for your exam board.</p></div>
       <a className="text-button" href="#/services">All services <Icon name="arrow" size={16}/></a></div>
     <div className="service-link-grid">
-      {tokenBoards.map(board => <ServiceLink key={board} title={board + ' result token'} description="Token information" icon="clipboard" board={board} href={tokenPath(board)}/>)}
-      <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>
+      {!!tokens.length && <ServiceLink title="Buy exam PINs" description="Browse result checking PINs" icon="clipboard" href="#/pins"/>}
+      {services.showChecking && <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>}
+      {services.showJamb && <ServiceLink title="JAMB services" description="Candidate service options" icon="briefcase" href="#/services/jamb"/>}
+      {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and electricity" icon="layers" href="#/vtu"/>}
     </div>
   </section>;
 }
@@ -40,8 +50,15 @@ function ServiceLink({ title, description, icon, href, board }: { title: string;
 }
 
 export function ResultServicesPage({ parts }: { parts: string[] }) {
+  const { services } = usePortalContent();
   const kind = parts[1];
   const board = parts[2];
+  const tokens = tokenBoards.filter(item => services.showTokens && services.tokens[item].visible);
+  const checks = resultBoards.filter(item => services.showChecking && services.checkBoards[item]);
+  if ((kind === 'token' && (!services.showTokens || (isTokenBoard(board) && !services.tokens[board].visible))) ||
+      (kind === 'check' && (!services.showChecking || (isResultBoard(board) && !services.checkBoards[board]))) || (kind === 'jamb' && !services.showJamb)) {
+    return <div className="content-page services-page"><h1>Service unavailable</h1><p>This service is currently hidden from the directory.</p><a className="text-button" href="#/services">← All result services</a></div>;
+  }
   if (kind === 'jamb') return <div className="content-page services-page">
     <a className="text-button service-back" href="#/services">← All result services</a>
     <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>JAMB services</h1><p>Explore available candidate services.</p></div>
@@ -62,6 +79,7 @@ export function ResultServicesPage({ parts }: { parts: string[] }) {
         <span className="service-link-icon"><BoardLogo board={selected}/></span>
         <h2>{token ? 'Token availability' : 'Official result portal'}</h2>
         <p>{token ? 'K-Tech purchasing is not connected yet. The official board website may provide token purchase instructions.' : 'Use the official portal to check your result. Have the details requested by your exam board ready.'}</p>
+        {token && isTokenBoard(selected) && services.tokens[selected].displayPrice && <p>Listed price · {displayNaira(services.tokens[selected].displayPrice)}</p>}
         <CheckerSample board={selected}/>
         {url && <a className="button primary" href={url} target="_blank" rel="noopener noreferrer">Open {selected} official site <Icon name="external" size={17}/></a>}
       </section>
@@ -71,17 +89,18 @@ export function ResultServicesPage({ parts }: { parts: string[] }) {
   if (kind === 'check' && !board) return <div className="content-page services-page">
     <a className="text-button service-back" href="#/services">← All result services</a>
     <div className="page-title"><span className="eyebrow">RESULT SERVICES</span><h1>Result checking</h1><p>Choose your exam board to continue.</p></div>
-    <div className="service-link-grid">{resultBoards.map(item => <ServiceLink key={item} title={item + ' results'} description="Open result checking options" icon="search" board={item} href={checkPath(item)}/>)}</div>
+    <div className="service-link-grid">{checks.map(item => <ServiceLink key={item} title={item + ' results'} description="Open result checking options" icon="search" board={item} href={checkPath(item)}/>)}</div>
     <section className="panel sample-gallery"><h2>Sample result checker cards</h2><p>Examples to help you recognise a result checker card.</p>
-      <div className="sample-grid">{resultBoards.map(item => <CheckerSample key={item} board={item}/>)}</div>
+      <div className="sample-grid">{checks.map(item => <CheckerSample key={item} board={item}/>)}</div>
     </section>
   </div>;
   return <div className="content-page services-page">
     <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>Result services</h1><p>Choose a token or result checking service.</p></div>
     <div className="service-link-grid">
-      {tokenBoards.map(item => <ServiceLink key={item} title={item + ' result token'} description="Token information" icon="clipboard" board={item} href={tokenPath(item)}/>)}
-      <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>
-      <ServiceLink title="JAMB services" description="Candidate service options" icon="briefcase" href="#/services/jamb"/>
+      {tokens.map(item => <ServiceLink key={item} title={item + ' result token'} description={displayNaira(services.tokens[item].displayPrice) || 'Token information'} icon="clipboard" board={item} href={tokenPath(item)}/>)}
+      {services.showChecking && <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>}
+      {services.showJamb && <ServiceLink title="JAMB services" description="Candidate service options" icon="briefcase" href="#/services/jamb"/>}
+      {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and electricity" icon="layers" href="#/vtu"/>}
     </div>
   </div>;
 }

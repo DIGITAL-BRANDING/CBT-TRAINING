@@ -5,6 +5,8 @@ import { AREA_DETAILS, type PracticePreset, type StudyArea } from './study-areas
 import { ServiceHighlights } from './ResultServices';
 import { BoardLogo } from './BoardArtwork';
 import { isResultBoard } from './result-services';
+import { usePortalContent } from './PortalProvider';
+import { portalExams, type PortalExam } from './portal-content';
 import './landing.css';
 
 type LandingProps = {
@@ -30,8 +32,9 @@ function goHome(e: MouseEvent<HTMLAnchorElement>) {
   window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 function LandingBrand() {
+  const { settings } = usePortalContent();
   return <a className="landing-brand" href="#/" aria-label="Kindness CBT home" onClick={goHome}>
-    <BrandMark size={35}/><span><strong>Kindness</strong><small>CBT</small></span>
+    <BrandMark size={35}/><span><strong>{settings.siteName}</strong></span>
   </a>;
 }
 
@@ -42,29 +45,8 @@ const boards = [
   { code: 'CBT', tag: 'TIMED', title: 'CBT practice', description: 'Timed questions and reviews', icon: 'clock', tone: 'sky' },
 ];
 const areas: StudyArea[] = ['SCIENCE', 'ARTS', 'COMMERCE', 'TECHNICAL', 'VOCATIONAL'];
-type PopularSubject = { code: string; name: string; area: StudyArea };
-const popular: { board: string; subjects: PopularSubject[] }[] = [
-  { board: 'JAMB', subjects: [
-    { code: 'ENG', name: 'English Language', area: 'ALL' }, { code: 'MTH', name: 'Mathematics', area: 'ALL' },
-    { code: 'PHY', name: 'Physics', area: 'SCIENCE' }, { code: 'CHM', name: 'Chemistry', area: 'SCIENCE' },
-    { code: 'BIO', name: 'Biology', area: 'SCIENCE' }, { code: 'ECO', name: 'Economics', area: 'COMMERCE' },
-    { code: 'GOV', name: 'Government', area: 'ARTS' },
-  ] },
-  { board: 'WAEC', subjects: [
-    { code: 'ENG', name: 'English Language', area: 'ALL' }, { code: 'MTH', name: 'General Mathematics', area: 'ALL' },
-    { code: 'BIO', name: 'Biology', area: 'SCIENCE' }, { code: 'PHY', name: 'Physics', area: 'SCIENCE' },
-    { code: 'ECO', name: 'Economics', area: 'COMMERCE' }, { code: 'LIT', name: 'Literature in English', area: 'ARTS' },
-    { code: 'ACC', name: 'Financial Accounting', area: 'COMMERCE' },
-  ] },
-  { board: 'NECO', subjects: [
-    { code: 'ENG', name: 'English Language', area: 'ALL' }, { code: 'MTH', name: 'General Mathematics', area: 'ALL' },
-    { code: 'PHY', name: 'Physics', area: 'SCIENCE' }, { code: 'CHM', name: 'Chemistry', area: 'SCIENCE' },
-    { code: 'CIV', name: 'Civic Education', area: 'ALL' }, { code: 'LIT', name: 'Literature in English', area: 'ARTS' },
-    { code: 'GOV', name: 'Government', area: 'ARTS' },
-  ] },
-];
-
 function Header({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Omit<LandingProps, 'onPractice'>) {
+  const { landing, exams } = usePortalContent();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [levelsOpen, setLevelsOpen] = useState(false);
   const levelsRef = useRef<HTMLDivElement>(null);
@@ -77,7 +59,7 @@ function Header({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Omit<Landi
   const close = () => { setLevelsOpen(false); setMobileOpen(false); };
   return <>
     <div className="landing-announcement"><div className="landing-wide announcement-inner">
-      <div><strong>WAEC & NECO study areas</strong><span>Science, Arts, Commerce and more</span></div>
+      <div><strong>{landing.announcement}</strong><span>{landing.announcementDetail}</span></div>
       <a href="#study-areas" onClick={e => { close(); sectionClick(e, 'study-areas'); }}>Explore areas <Icon name="arrow" size={15}/></a>
     </div></div>
     <header className="landing-header"><div className="landing-wide landing-nav-wrap">
@@ -87,7 +69,7 @@ function Header({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Omit<Landi
         <div className="nav-dropdown" ref={levelsRef}>
           <button className={levelsOpen ? 'nav-open' : ''} aria-expanded={levelsOpen} aria-controls="olevel-menu" onClick={() => setLevelsOpen(!levelsOpen)}>O-Level <Icon name="down" size={14}/></button>
           {levelsOpen && <div className="nav-dropdown-menu" id="olevel-menu">
-            {['WAEC', 'NECO'].map(code => <button key={code} onClick={() => { close(); onExam(code); }}><strong>{code}</strong><small>Browse subjects</small></button>)}
+            {(['WAEC', 'NECO'] as const).map(code => <button key={code} onClick={() => { close(); onExam(code); }}><strong>{code}</strong><small>{exams[code]}</small></button>)}
           </div>}
         </div>
         <button onClick={() => { close(); onExam('JAMB'); }}>JAMB</button>
@@ -111,6 +93,8 @@ function Header({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Omit<Landi
 
 export default function Landing(props: LandingProps) {
   const { signedIn, onStart, onSignIn, onWorkspace, onExam, onPractice } = props;
+  const { landing, exams, popular: directory, settings } = usePortalContent();
+  const displayedPopular = portalExams.filter(board => directory[board].length).map(board => ({ board, subjects: directory[board] }));
   const [areaBoard, setAreaBoard] = useState('WAEC');
   useEffect(() => {
     const id = window.location.hash.slice(1);
@@ -123,19 +107,19 @@ export default function Landing(props: LandingProps) {
     <main id="landing-main" tabIndex={-1}>
       <section className="landing-hero"><div className="landing-wide landing-hero-grid">
         <div className="landing-hero-copy">
-          <span className="landing-kicker">KINDNESS CBT</span>
-          <h1>Exam practice for every Nigerian student.</h1>
-          <p>Choose your exam, practise by subject and follow your progress in one study workspace.</p>
+          <span className="landing-kicker">{settings.siteName.toUpperCase()}</span>
+          <h1>{landing.headline}</h1>
+          <p>{landing.description}</p>
           <div className="landing-hero-actions">
             <button className="landing-solid" onClick={() => onPractice('JAMB', null)}>Start practising <Icon name="arrow" size={17}/></button>
-            <a className="landing-outline" href="#how-it-works" onClick={e => sectionClick(e, 'how-it-works')}>How it works</a>
+            {landing.showHowItWorks && <a className="landing-outline" href="#how-it-works" onClick={e => sectionClick(e, 'how-it-works')}>How it works</a>}
           </div>
         </div>
         <div className="board-picker" id="exam-boards">
           <div className="board-picker-label">O-LEVEL</div>
-          <div className="board-picker-grid">{boards.slice(0, 2).map(board => <BoardTile key={board.code} board={board} onClick={() => openBoard(board.code)}/>)}</div>
+          <div className="board-picker-grid">{boards.slice(0, 2).map(board => <BoardTile key={board.code} board={board} description={exams[board.code as PortalExam]} onClick={() => openBoard(board.code)}/>)}</div>
           <div className="board-picker-label second-label">JAMB & CBT</div>
-          <div className="board-picker-grid">{boards.slice(2).map(board => <BoardTile key={board.code} board={board} onClick={() => openBoard(board.code)}/>)}</div>
+          <div className="board-picker-grid">{boards.slice(2).map(board => <BoardTile key={board.code} board={board} description={board.code === 'JAMB' ? exams.JAMB : board.description} onClick={() => openBoard(board.code)}/>)}</div>
           <ServiceHighlights/>
         </div>
       </div></section>
@@ -158,9 +142,9 @@ export default function Landing(props: LandingProps) {
           </button>;
         })}</div>
       </div></section>
-      <section id="popular-subjects" className="landing-section popular-section"><div className="landing-wide">
+      {landing.showPopular && <section id="popular-subjects" className="landing-section popular-section"><div className="landing-wide">
         <div className="section-heading-row"><div><span className="landing-kicker">SUBJECT DIRECTORY</span><h2>Popular subjects</h2><p>Pick a subject to open its practice setup.</p></div></div>
-        <div className="popular-grid">{popular.map(group => <article className="popular-card" key={group.board}>
+        <div className="popular-grid">{displayedPopular.map(group => <article className="popular-card" key={group.board}>
           <div className="popular-card-heading"><span className="popular-board-icon">{isResultBoard(group.board) ? <BoardLogo board={group.board}/> : <Icon name="book" size={20}/>}</span>
             <h3>{group.board}</h3></div>
           <ul>{group.subjects.map(subject => <li key={subject.code}>
@@ -168,8 +152,8 @@ export default function Landing(props: LandingProps) {
           </li>)}</ul>
           <button className="popular-all" onClick={() => onExam(group.board)}>Explore {group.board} subjects <Icon name="arrow" size={15}/></button>
         </article>)}</div>
-      </div></section>
-      <section id="how-it-works" className="landing-section steps-section"><div className="landing-wide">
+      </div></section>}
+      {landing.showHowItWorks && <section id="how-it-works" className="landing-section steps-section"><div className="landing-wide">
         <div className="section-heading-row"><div><span className="landing-kicker">HOW IT WORKS</span><h2>From practice to progress</h2></div></div>
         <div className="landing-step-grid">{[
           { icon: 'target', title: 'Choose your subjects', text: 'Pick an exam board and the subjects you want to study.' },
@@ -179,21 +163,21 @@ export default function Landing(props: LandingProps) {
           <div className="step-art"><Icon name={step.icon} size={23}/><span>0{index + 1}</span></div>
           <h3>{step.title}</h3><p>{step.text}</p>
         </article>)}</div>
-      </div></section>
-      <section id="offline-study" className="landing-section offline-section"><div className="landing-wide"><div className="offline-feature">
+      </div></section>}
+      {landing.showOffline && <section id="offline-study" className="landing-section offline-section"><div className="landing-wide"><div className="offline-feature">
         <span className="offline-feature-icon"><Icon name="cloud" size={31}/></span>
         <div><span className="landing-kicker">OFFLINE STUDY</span><h2>Keep your session moving.</h2><p>Download a session while online. Your answers stay on your device until they sync when you reconnect.</p></div>
         <button className="landing-outline" onClick={signedIn ? onWorkspace : onStart}>{signedIn ? 'Open workspace' : 'Get started'} <Icon name="arrow" size={16}/></button>
-      </div></div></section>
+      </div></div></section>}
     </main>
     <SiteFooter onExam={onExam} onSection={goToSection}/>
   </div>;
 }
 
-function BoardTile({ board, onClick }: { board: typeof boards[number]; onClick: () => void }) {
+function BoardTile({ board, description, onClick }: { board: typeof boards[number]; description: string; onClick: () => void }) {
   return <button className={'board-tile ' + board.tone} onClick={onClick}>
     <span className="board-tile-icon">{isResultBoard(board.code) ? <BoardLogo board={board.code}/> : <Icon name={board.icon} size={24}/>}</span>
-    <span className="board-tile-copy"><span><strong>{board.title}</strong><small>{board.tag}</small></span><em>{board.description}</em></span>
+    <span className="board-tile-copy"><span><strong>{board.title}</strong><small>{board.tag}</small></span><em>{description}</em></span>
     <Icon name="chevron" className="board-tile-arrow" size={16}/>
   </button>;
 }

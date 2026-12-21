@@ -1,0 +1,19 @@
+.directory-page{max-width:1320px;margin:0 auto}
+.pin-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.pin-card{overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;box-shadow:0 3px 10px #27305b0a}
+.pin-art{position:relative;background:#e9e9f5;aspect-ratio:1.55;overflow:hidden}
+.pin-art>img{width:100%;height:100%;object-fit:cover;display:block}
+.pin-art-icon{position:absolute;top:11px;left:11px;display:grid;place-items:center;width:33px;height:33px;background:#fff;color:var(--primary);border-radius:9px;box-shadow:0 2px 8px #17204420}
+.pin-card-body{padding:15px;display:flex;flex-direction:column;gap:14px;flex:1}
+.pin-card-title{display:flex;align-items:center;gap:9px;min-height:40px}
+.pin-card-title .board-logo-image{width:34px;height:34px;flex-shrink:0}
+.pin-card-title h2{font-size:16px;line-height:1.3}
+.pin-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;font-size:14px}
+.pin-meta span{font-size:11px;color:#686e85;background:#f0f1f7;padding:4px 8px;border-radius:30px;white-space:nowrap}
+.pin-card-body .button{text-decoration:none;width:100%}
+.vtu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.vtu-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:20px;text-decoration:none;color:var(--ink)}
+.vtu-card:hover{border-color:var(--primary)}.vtu-card p{font-size:14px;color:var(--muted)}
+@media(max-width:1100px){.pin-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.pin-grid,.vtu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.pin-grid,.vtu-grid{grid-template-columns:1fr}}

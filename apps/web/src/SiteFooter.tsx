@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePwaInstall } from './pwa-install';
 import { BrandMark, Icon } from './visuals';
 import './footer.css';
+import { usePortalContent } from './PortalProvider';
 
 type InfoPage = 'desktop' | 'mobile' | 'help' | 'faq' | 'offline' | 'privacy' | 'guidelines';
 const titles: Record<InfoPage, string> = {
@@ -59,6 +60,7 @@ function InfoDialog({ page, onClose }: { page: InfoPage; onClose: () => void }) 
 }
 
 export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => void; onSection: (id: string) => void }) {
+  const { landing, settings } = usePortalContent();
   const [page, setPage] = useState<InfoPage | null>(null);
   const goHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -72,8 +74,8 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
   return <footer className="site-footer">
     <div className="footer-wrap footer-main">
       <div className="footer-about">
-        <a className="footer-brand" href="#/" onClick={goHome} aria-label="Kindness CBT home"><BrandMark size={34}/><strong>Kindness CBT</strong></a>
-        <p className="footer-welcome">Welcome to Kindness CBT</p>
+        <a className="footer-brand" href="#/" onClick={goHome} aria-label={settings.siteName + ' home'}><BrandMark size={34}/><strong>{settings.siteName}</strong></a>
+        <p className="footer-welcome">Welcome to {settings.siteName}</p>
         <p className="footer-description">Exam practice and focused study for students in Nigeria.</p>
         <div className="footer-install">
           <span className="footer-label">Study offline</span>
@@ -91,12 +93,13 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
       <nav className="footer-column" aria-label="Explore"><h2>Explore</h2>
         {sectionLink('exam-boards', 'Exam boards')}
         <a href="#/practice">Practice</a><a href="#/bank">Question bank</a><a href="#/results">My results</a>
-        {sectionLink('how-it-works', 'How it works')}
+        {landing.showHowItWorks && sectionLink('how-it-works', 'How it works')}
       </nav>
       <nav className="footer-column" aria-label="Support"><h2>Support</h2>
         <button onClick={() => setPage('help')}>Help centre</button>
         <button onClick={() => setPage('faq')}>FAQ</button>
         <button onClick={() => setPage('offline')}>Offline help</button>
+        {settings.supportEmail && <a href={'mailto:' + settings.supportEmail}>{settings.supportEmail}</a>}
       </nav>
       <nav className="footer-column" aria-label="Legal and privacy"><h2>Legal & privacy</h2>
         <button onClick={() => setPage('privacy')}>Privacy & data</button>
@@ -104,7 +107,7 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
       </nav>
     </div>
     <div className="footer-bottom"><div className="footer-wrap footer-bottom-inner">
-      <p>© {new Date().getFullYear()} Kindness CBT. All rights reserved.</p>
+      <p>© {new Date().getFullYear()} {settings.siteName}. All rights reserved.</p>
       <nav className="footer-shortcuts" aria-label="Quick links">
         {[
           { href: '#/', icon: 'home', label: 'Home' }, { href: '#/practice', icon: 'clipboard', label: 'Practice' },

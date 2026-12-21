@@ -9,14 +9,28 @@ import { AuthDialog } from './ui';
 import { BrandMark, Icon } from './visuals';
 import Landing from './landing';
 import { ResultServicesPage } from './ResultServices';
-import { AdminWorkspace } from './AdminWorkspace';
+import { AdminWorkspace } from './ControlPanel';
+import { usePortalContent } from './PortalProvider';
+import { ExamPinsPage, VtuPage } from './ServiceDirectory';
+import './workspace-navigation.css';
 
 const links = [
-  { route: 'overview', label: 'Overview', icon: 'grid' },
+  { route: 'overview', label: 'Dashboard', icon: 'grid' },
   { route: 'practice', label: 'Practice', icon: 'clipboard' },
   { route: 'bank', label: 'Question bank', icon: 'book' },
   { route: 'results', label: 'My results', icon: 'chart' },
-  { route: 'services', label: 'Result services', icon: 'search' }
+  { route: 'services', label: 'All services', icon: 'grid' },
+  { route: 'pins', label: 'Buy exam PINs', icon: 'clipboard' },
+  { route: 'services/check', label: 'Result checking', icon: 'search' },
+  { route: 'services/jamb', label: 'JAMB services', icon: 'briefcase' },
+  { route: 'vtu', label: 'VTU services', icon: 'layers' },
+  { route: 'wallet', label: 'Wallet', icon: 'briefcase' }
+];
+const navigationGroups = [
+  { label: 'Overview', routes: ['overview'] },
+  { label: 'Exam workspace', routes: ['practice', 'bank', 'results'] },
+  { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu', 'services'] },
+  { label: 'Account', routes: ['wallet'] },
 ];
 function routeFromHash() {
   if (!window.location.hash && /^\/board\/?$/.test(window.location.pathname)) return 'board';
@@ -29,6 +43,7 @@ function localHistory(s: SavedSession): HistoryItem {
     totalQuestions: s.session.subjects.reduce((n, sub) => n + sub.questions.length, 0), examBody: { code: s.session.exam } };
 }
 export default function App() {
+  const { settings, services } = usePortalContent();
   const [auth, setAuth] = useState<AuthState | null>(readAuth);
   const [route, setRoute] = useState(routeFromHash);
   const [authOpen, setAuthOpen] = useState(false);
@@ -115,8 +130,10 @@ export default function App() {
   }
   function changeExam(code: string) { setSelectedExam(code); setPracticePreset(null); }
   const section = route.split('/')[0];
-  const active = section === 'session' ? 'practice' : section === 'result' ? 'results' : section;
-  const title = section === 'session' ? 'Session workspace' : section === 'result' ? 'Session result' : links.find(l => l.route === section)?.label || 'Overview';
+  const active = section === 'session' ? 'practice' : section === 'result' ? 'results' :
+    section === 'services' && route.split('/')[1] === 'token' ? 'pins' :
+    section === 'services' && ['check', 'jamb'].includes(route.split('/')[1]) ? route.split('/').slice(0, 2).join('/') : section;
+  const title = section === 'session' ? 'Session workspace' : section === 'result' ? 'Session result' : links.find(l => l.route === active)?.label || 'Dashboard';
   const openAuthMode = (mode: 'login' | 'register', destination: 'overview' | 'practice' | null) => {
     setAuthMode(mode); setAuthDestination(destination); setAuthOpen(true);
   };
@@ -127,10 +144,10 @@ export default function App() {
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </>;
   if (section === 'board') return <div className="board-shell">
-    <header className="board-header"><a className="board-brand" href="/"><BrandMark size={38}/><span>Kindness CBT <small>Board workspace</small></span></a>
+    <header className="board-header"><a className="board-brand" href="/"><BrandMark size={38}/><span>{settings.siteName} <small>Board workspace</small></span></a>
       {auth ? <button className="button secondary" onClick={signOut}>Sign out</button> : <button className="button primary" onClick={openAuth}>Sign in</button>}
     </header>
-    <main className="board-content"><AdminWorkspace auth={auth} onAuth={openAuth}/></main>
+    <main className="board-content"><AdminWorkspace auth={auth} onAuth={openAuth} catalog={catalog}/></main>
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </div>;
   let content;
@@ -138,21 +155,29 @@ export default function App() {
   else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
   else if (section === 'services') content = <ResultServicesPage parts={route.split('/')}/>;
+  else if (section === 'pins') content = <ExamPinsPage/>;
+  else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]}/>;
+  else if (section === 'wallet') content = <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Wallet</h1><p>Wallet details for your student account.</p></div>
+    <section className="panel service-detail"><span className="service-link-icon"><Icon name="briefcase" size={24}/></span><h2>Wallet not connected</h2><p>Balances and funding are unavailable until a wallet provider is connected.</p></section></div>;
   else if (section === 'session' && route.split('/')[1]) content = <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'result' && route.split('/')[1]) content = <ResultPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else content = <Dashboard history={history} queued={queued} auth={auth} onExam={selectExam} onAuth={openAuth}/>;
   return <div className="app-shell">
     {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <aside className={'sidebar ' + (menuOpen ? 'open' : '')}>
-      <button className="brand" onClick={() => navigate('')} aria-label="Kindness CBT home"><BrandMark size={44}/><span><strong>Kindness</strong><small>CBT STUDENT</small></span></button>
-      <div className="sidebar-label">WORKSPACE</div>
-      <nav className="side-nav" aria-label="Workspace navigation">{links.map(l => <button key={l.route} className={active === l.route ? 'active' : ''} onClick={() => { navigate(l.route); setMenuOpen(false); }} aria-current={active === l.route ? 'page' : undefined}>
-        <Icon name={l.icon} size={21}/><span>{l.label}</span>{active === l.route && <i/>}
-      </button>)}</nav>
-      <div className="sidebar-bottom"><div className="offline-card"><span className="offline-icon"><Icon name="cloud" size={22}/></span>
-        <strong>Study anywhere</strong><p>Saved answers sync when your connection returns.</p>
-        <span className="offline-caption"><i/> Offline queue enabled</span></div>
-        <div className="sidebar-foot"><BrandMark size={23}/><span>Kindness CBT</span><span>v1.0</span></div>
+      <button className="brand" onClick={() => navigate('')} aria-label={settings.siteName + ' home'}><BrandMark size={44}/><span><strong>{settings.siteName}</strong><small>STUDENT</small></span></button>
+      <nav className="workspace-nav" aria-label="Workspace navigation">{navigationGroups.map(group => {
+        const items = group.routes.filter(path => (path !== 'pins' || services.showTokens) && (path !== 'services/check' || services.showChecking) &&
+          (path !== 'services/jamb' || services.showJamb) && (path !== 'vtu' || services.showVtu));
+        return items.length > 0 && <div key={group.label}><div className="sidebar-label">{group.label}</div>
+          <div className="side-nav">{items.map(path => { const l = links.find(link => link.route === path)!; return <button key={path} className={active === path ? 'active' : ''}
+            onClick={() => { navigate(path); setMenuOpen(false); }} aria-current={active === path ? 'page' : undefined}>
+            <Icon name={l.icon} size={20}/><span>{l.label}</span>{active === path && <i/>}
+          </button>; })}</div></div>;
+      })}</nav>
+      <div className="sidebar-bottom"><div className="sidebar-account"><span className="sidebar-avatar">{auth?.user.name.charAt(0).toUpperCase() || <Icon name="user" size={19}/>}</span>
+        <span><strong>{auth?.user.name || 'Student account'}</strong><small>{auth?.user.email || auth?.user.phone || 'Not signed in'}</small></span></div>
+        <button className="sidebar-account-action" onClick={auth ? signOut : openAuth}><Icon name={auth ? 'logout' : 'user'} size={17}/>{auth ? 'Sign out' : 'Sign in'}</button>
       </div>
     </aside>
     <div className="main-area">

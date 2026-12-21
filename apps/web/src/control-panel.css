@@ -1,0 +1,40 @@
+.control-panel{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.control-title,.control-toolbar,.control-layout,.directory-row,.directory-actions{display:flex;gap:12px}
+.control-title{align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.control-title h1{margin:4px 0}
+.control-title p,.control-section-heading p,.control-help{font-size:14px;color:var(--muted);line-height:1.55}
+.control-toolbar{align-items:center;flex-wrap:wrap;gap:8px}
+.control-status{border:1px solid #dfd9f2;background:#f1effb;color:#4f4282;padding:10px 13px;border-radius:10px;font-size:13px}
+.control-layout{align-items:flex-start;gap:18px}
+.control-nav{width:215px;flex-shrink:0;display:flex;flex-direction:column;gap:4px;padding:9px;background:#fff;border:1px solid var(--line);border-radius:15px;position:sticky;top:12px}
+.control-nav button,.control-tabs button{display:flex;align-items:center;gap:10px;text-align:left;font-size:14px;font-weight:620;padding:10px 12px;border-radius:9px;color:#4c5574}
+.control-nav button:hover,.control-tabs button:hover{background:#f3f2ff}
+.control-nav button.selected,.control-tabs button.selected{background:#ece9fc;color:#3924ae}
+.control-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
+.control-section{display:flex;flex-direction:column;align-items:stretch;gap:15px;padding:22px}
+.control-section-heading{border-bottom:1px solid var(--line);padding-bottom:12px}
+.control-section-heading p{margin-top:4px}
+.control-field{display:flex;flex-direction:column;gap:6px;color:var(--ink);font-size:13px;font-weight:650;min-width:0}
+.control-field input,.control-field textarea,.control-field select{width:100%;border:1px solid #dce0ee;border-radius:9px;background:#fff;color:var(--ink);font:inherit;padding:10px 12px}
+.control-field textarea{resize:vertical;line-height:1.5}
+.control-field input[type=color]{width:65px;height:42px;padding:4px;cursor:pointer}
+.control-field small{font-weight:500;color:var(--muted)}
+.control-toggle{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid #edf0f7;font-size:14px}
+.control-toggle input{width:19px;height:19px;min-height:0;accent-color:var(--primary);flex-shrink:0}
+.control-summary,.control-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.control-summary>div{background:#f5f4ff;border:1px solid #e2dff6;border-radius:12px;padding:15px}
+.control-summary strong,.control-summary small,.directory-row strong,.directory-row small{display:block}
+.control-summary strong{font-size:24px;color:#4134b2}.control-summary small,.directory-row small{color:var(--muted);font-size:12px}
+.control-help code{overflow-wrap:anywhere;background:#f1f1fa;padding:2px 4px;border-radius:4px}
+.control-section>.button,.control-add>.button{align-self:flex-start}
+.control-tabs{display:flex;gap:5px;flex-wrap:wrap}
+.control-directory{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.directory-row{align-items:center;justify-content:space-between;padding:10px 12px;gap:8px}
+.directory-row+.directory-row{border-top:1px solid var(--line)}
+.directory-actions{gap:4px;flex-shrink:0}
+.directory-actions button{background:#f4f4fc;border:1px solid var(--line);border-radius:7px;padding:5px 8px;font-size:12px}
+.control-add{display:flex;flex-direction:column;gap:12px;background:#f8f8fd;border:1px solid var(--line);border-radius:12px;padding:14px}
+.control-add h3{font-size:16px;margin:0}
+.control-product{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);background:#f9f9fe;border-radius:11px;padding:12px}
+@media(max-width:800px){.control-layout{flex-direction:column}.control-nav{width:100%;position:static;flex-direction:row;overflow-x:auto}.control-nav button{white-space:nowrap}.control-body{width:100%}}
+@media(max-width:600px){.control-section{padding:15px}.control-summary,.control-fields{grid-template-columns:1fr}.control-toolbar{width:100%}.directory-row{align-items:flex-start;flex-direction:column}}
