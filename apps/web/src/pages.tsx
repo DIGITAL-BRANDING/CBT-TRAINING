@@ -43,6 +43,14 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
 }
 export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: HistoryItem[]; queued: number; auth: AuthState | null; onExam: (code: string) => void; onAuth: () => void }) {
   const { dashboard } = usePortalContent();
+  const [wallet, setWallet] = useState<{ balanceKobo: number; accounts: Array<{ account_number?: string; accountNumber?: string; bank_name?: string; bankName?: string }> } | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!auth) { setWallet(null); return; }
+    api<{ balanceKobo: number; accounts: Array<{ account_number?: string; accountNumber?: string; bank_name?: string; bankName?: string }> }>('/wallet', { token: auth.token })
+      .then(result => { if (live) setWallet(result); }).catch(() => { if (live) setWallet(null); });
+    return () => { live = false; };
+  }, [auth]);
   const complete = history.filter(h => h.status === 'SUBMITTED').length;
   const active = history.filter(h => h.status !== 'SUBMITTED').length;
   const metrics = [
@@ -58,7 +66,11 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
         <div className="hero-actions"><button className="button hero-button" onClick={() => navigate('practice')}>Start practice <Icon name="arrow" size={18}/></button>
           <button className="hero-link" onClick={() => navigate('bank')}>Explore questions <Icon name="chevron" size={16}/></button></div>
       </div>
-      <div className="dashboard-wallet"><span>WALLET</span><strong>Not connected</strong><button onClick={() => navigate('wallet')}>Wallet details <Icon name="arrow" size={16}/></button></div>
+      <div className="dashboard-wallet"><span>AVAILABLE BALANCE</span><strong>{auth ? wallet ? '₦' + (wallet.balanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 }) : '₦0.00' : 'Sign in to view'}</strong>
+        {wallet?.accounts?.length ? <div className="dashboard-wallet-accounts">{wallet.accounts.map((account, i) => { const number = account.account_number || account.accountNumber; return <div className="dashboard-wallet-account" key={(number || '') + i}><div><span>{account.bank_name || account.bankName || 'Bank account'}</span><b>{number || '—'}</b></div><button type="button" aria-label={'Copy ' + (account.bank_name || account.bankName || 'bank') + ' account number'} title="Copy account number" onClick={() => number && void navigator.clipboard.writeText(number)}><Icon name="clipboard" size={16}/></button></div>; })}</div> : <small className="dashboard-wallet-empty">{auth ? 'Your account numbers will appear here when ready.' : 'Sign in to view your account numbers.'}</small>}
+        <button className="dashboard-wallet-fund" onClick={() => auth ? navigate('wallet') : onAuth()}>{auth ? 'Fund with exact transfer' : 'Sign in'} <Icon name="arrow" size={15}/></button>
+        <button className="dashboard-wallet-details" onClick={() => auth ? navigate('wallet') : onAuth()}>Wallet details <Icon name="arrow" size={14}/></button>
+      </div>
     </section>
     <section className="metrics" aria-label="Your progress">{metrics.map(m => <div className="metric-card" key={m.label}>
       <span className={'tile-icon ' + m.tone}><Icon name={m.icon} size={22}/></span><div><strong>{m.value}</strong><small>{m.label}</small></div>
