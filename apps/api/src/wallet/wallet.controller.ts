@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
 import { FundWalletDto, WalletPayoutDto } from './wallet.dto';
@@ -27,8 +28,8 @@ export class WalletController {
   @Post('transfers/:reference/refresh') @Auth()
   refreshPayout(@CurrentUser() user: AuthUser, @Param('reference') reference: string) { return this.wallet.refreshPayout(user.id, reference); }
 
-  // KatPay requires a callback URL for transfer-payments. Funding is verified
-  // against KatPay's authenticated status endpoint by the signed-in user.
-  @Post('katpay/callback')
-  callbackAck() { return { received: true }; }
+  // KatPay webhook. Public on purpose (KatPay cannot log in), and safe because nothing in the body is trusted:
+  // the service re-checks the payment with KatPay's authenticated API before crediting.
+  @Post('katpay/callback') @HttpCode(200) @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  katpayCallback(@Body() body: unknown) { return this.wallet.handleKatpayCallback(body); }
 }

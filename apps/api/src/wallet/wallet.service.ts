@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Prisma, WalletTransactionStatus } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma, WalletTransaction, WalletTransactionStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/auth.decorators';
 import { FundWalletDto, WalletPayoutDto } from './wallet.dto';
 import { KatpayService } from './katpay.service';
+import { extractCandidates } from './katpay-callback.util';
 
 type KatpayAccount = { account_number: string; account_name: string; bank_name: string; provider_reference?: string; status?: string };
 function dataOf(result: unknown) { return (result as { data?: Record<string, unknown> })?.data ?? {}; }
@@ -16,8 +17,23 @@ function normalizePhone(phone: string) {
 }
 
 @Injectable()
-export class WalletService {
+export class WalletService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(WalletService.name);
+  private timer?: NodeJS.Timeout;
+  private reconciling = false;
+
   constructor(private readonly db: PrismaService, private readonly katpay: KatpayService) {}
+
+  onModuleInit() {
+    if (process.env.WALLET_RECONCILE === 'off') return;
+    // Safety net: do not depend on webhooks alone. Set WALLET_RECONCILE=off to disable.
+    this.timer = setInterval(() => { void this.reconcilePendingFunding(); }, 60_000);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
 
   private async userWallet(userId: string) {
     const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, phone: true } });
@@ -100,7 +116,18 @@ export class WalletService {
     const wallet = await this.userWallet(userId);
     const entry = await this.db.walletTransaction.findFirst({ where: { walletId: wallet.id, reference, kind: 'FUNDING' } });
     if (!entry) throw new NotFoundException('Wallet funding request not found.');
-    if (!['PENDING', 'PROCESSING', 'REVIEW'].includes(entry.status)) return entry;
+    return this.settleFunding(entry);
+  }
+
+  /**
+   * The single place where a funding is settled. It asks KatPay (authenticated) for the real status, so whoever
+   * triggers it (the user's button, a webhook, the background job) never has to be trusted. Safe to call any
+   * number of times: the status guard in updateMany means the wallet is credited at most once.
+   */
+  async settleFunding(entry: Pick<WalletTransaction, 'id' | 'walletId' | 'reference' | 'status'>) {
+    if (!['PENDING', 'PROCESSING', 'REVIEW'].includes(entry.status)) {
+      return this.db.walletTransaction.findUniqueOrThrow({ where: { id: entry.id } });
+    }
     const response = await this.katpay.verifyTransfer(entry.reference);
     const data = dataOf(response);
     const providerStatus = String(data.status || '').toLowerCase();
@@ -108,9 +135,9 @@ export class WalletService {
       const receivedNaira = Number(data.amount_received ?? data.amount ?? 0);
       if (!Number.isFinite(receivedNaira) || receivedNaira < 100) throw new ConflictException('KatPay returned an invalid paid amount.');
       return this.db.$transaction(async tx => {
-        const changed = await tx.walletTransaction.updateMany({ where: { id: entry.id, status: { in: ['PENDING', 'PROCESSING'] } },
+        const changed = await tx.walletTransaction.updateMany({ where: { id: entry.id, status: { in: ['PENDING', 'PROCESSING', 'REVIEW'] } },
           data: { status: 'COMPLETED', amountKobo: Math.round(receivedNaira * 100), details: response as Prisma.InputJsonValue } });
-        if (changed.count) await tx.wallet.update({ where: { id: wallet.id }, data: { balanceKobo: { increment: Math.round(receivedNaira * 100) } } });
+        if (changed.count) await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: Math.round(receivedNaira * 100) } } });
         return tx.walletTransaction.findUniqueOrThrow({ where: { id: entry.id } });
       });
     }
@@ -119,6 +146,61 @@ export class WalletService {
         data: { status: 'FAILED', details: response as Prisma.InputJsonValue } });
     }
     return this.db.walletTransaction.findUniqueOrThrow({ where: { id: entry.id } });
+  }
+
+  /**
+   * KatPay webhook. The body is only used to learn WHICH of our payments to check; the amount and status always
+   * come from KatPay's authenticated verify call, so a forged request cannot credit anything.
+   */
+  async handleKatpayCallback(body: unknown) {
+    let raw = '';
+    try { raw = JSON.stringify(body ?? {}); } catch { raw = '[unserialisable body]'; }
+    this.logger.log('KATPAY_WEBHOOK ' + raw.slice(0, 4000));
+
+    const { references, uuids } = extractCandidates(body);
+    const entries = await this.db.walletTransaction.findMany({
+      where: { kind: 'FUNDING', status: { in: ['PENDING', 'PROCESSING'] },
+        OR: [{ reference: { in: references } }, { providerReference: { in: uuids } }] },
+      take: 10,
+    });
+    if (!entries.length) {
+      this.logger.warn('KATPAY_WEBHOOK matched no pending funding request. Credits sent straight to a permanent account number are not auto-credited yet.');
+      return { received: true, settled: 0 };
+    }
+    let settled = 0;
+    let failed = 0;
+    for (const entry of entries) {
+      try {
+        const result = await this.settleFunding(entry);
+        if (result.status === 'COMPLETED') settled++;
+      } catch (error) {
+        failed++;
+        this.logger.error('KATPAY_WEBHOOK could not settle ' + entry.reference + ': ' + (error as Error).message);
+      }
+    }
+    // A non-2xx answer makes KatPay retry later, which is what we want if we could not confirm the payment.
+    if (failed) throw new ServiceUnavailableException('Could not confirm the payment with KatPay yet.');
+    return { received: true, settled };
+  }
+
+  /** Background safety net: settles or fails pending checkouts even if the webhook never arrives. */
+  async reconcilePendingFunding() {
+    if (this.reconciling || !this.katpay.configured) return;
+    this.reconciling = true;
+    try {
+      const entries = await this.db.walletTransaction.findMany({
+        where: { kind: 'FUNDING', status: 'PENDING', createdAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } },
+        orderBy: { createdAt: 'asc' }, take: 50,
+      });
+      for (const entry of entries) {
+        try { await this.settleFunding(entry); }
+        catch (error) { this.logger.warn('Reconcile ' + entry.reference + ': ' + (error as Error).message); }
+      }
+    } catch (error) {
+      this.logger.error('Funding reconcile failed: ' + (error as Error).message);
+    } finally {
+      this.reconciling = false;
+    }
   }
 
   async payout(userId: string, dto: WalletPayoutDto) {
