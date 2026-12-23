@@ -8,6 +8,7 @@ import { isResultBoard } from './result-services';
 import { usePortalContent } from './PortalProvider';
 import { portalExams, type PortalExam } from './portal-content';
 import './landing.css';
+import './learning/learning.css';
 
 type LandingProps = {
   signedIn: boolean;
@@ -141,6 +142,18 @@ export default function Landing(props: LandingProps) {
             <span className="area-card-arrow"><Icon name="arrow" size={16}/></span>
           </button>;
         })}</div>
+      </div></section>
+      <section id="learning-centre" className="landing-section"><div className="landing-wide">
+        <div className="section-heading-row"><div><span className="landing-kicker">STUDENT LEARNING CENTRE</span><h2>More than exam practice</h2><p>Teachers, books, help with school tasks and education news in one place.</p></div></div>
+        <div className="landing-area-grid">{[
+          { href: '#/help', icon: 'help', title: 'Student help desk', text: 'Result checking and applications' },
+          { href: '#/teachers', icon: 'user', title: 'Teachers', text: 'Extra lessons, or apply to teach' },
+          { href: '#/library', icon: 'book', title: 'Books & novels', text: 'Read in your account' },
+          { href: '#/news', icon: 'flag', title: 'Education news', text: 'Exams, admission and scholarships' },
+        ].map(item => <a className="landing-area-card" key={item.href} href={item.href}>
+          <span className="landing-area-icon"><Icon name={item.icon} size={22}/></span><strong>{item.title}</strong><small>{item.text}</small>
+          <span className="area-card-arrow"><Icon name="arrow" size={16}/></span>
+        </a>)}</div>
       </div></section>
       {landing.showPopular && <section id="popular-subjects" className="landing-section popular-section"><div className="landing-wide">
         <div className="section-heading-row"><div><span className="landing-kicker">SUBJECT DIRECTORY</span><h2>Popular subjects</h2><p>Pick a subject to open its practice setup.</p></div></div>

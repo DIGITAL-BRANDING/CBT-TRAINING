@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, messageOf } from './api';
 import { QuestionImports } from './AdminWorkspace';
+import { LearningAdmin } from './learning/AdminPanels';
 import { Icon } from './visuals';
 import type { AuthState, ExamBody } from './types';
 import { AREA_DETAILS, STUDY_AREAS, type StudyArea } from './study-areas';
@@ -15,6 +16,11 @@ const tabs = [
   { id: 'questions', label: 'Question imports', icon: 'clipboard' },
   { id: 'orders', label: 'Service orders', icon: 'briefcase' },
   { id: 'services', label: 'Result services', icon: 'search' },
+  { id: 'help', label: 'Help requests', icon: 'help' },
+  { id: 'teachers', label: 'Teachers', icon: 'user' },
+  { id: 'books', label: 'Library', icon: 'book' },
+  { id: 'news', label: 'Education news', icon: 'flag' },
+  { id: 'pricing', label: 'Profit & pricing', icon: 'spark' },
   { id: 'dashboard', label: 'Student dashboard', icon: 'chart' },
   { id: 'settings', label: 'Portal settings', icon: 'tool' },
 ] as const;
@@ -167,6 +173,7 @@ export function AdminWorkspace({ auth, onAuth, catalog }: { auth: AuthState | nu
           <DirectoryEditor draft={draft} catalog={catalog} onChange={popular => setDraft(old => ({ ...old, popular }))}/>
         </>}
         {tab === 'questions' && <QuestionImports auth={auth} onAuth={onAuth}/>}
+        {(tab === 'help' || tab === 'teachers' || tab === 'books' || tab === 'news' || tab === 'pricing') && <LearningAdmin key={tab} section={tab} auth={auth} onAuth={onAuth}/>}
         {tab === 'orders' && <PanelSection title="VTU and JAMB service orders" description="View live order statuses and provider references for student requests.">
           {orderError && <p className="error" role="alert">{orderError}</p>}
           {!auth ? <div className="notice">Sign in with an administrator or editor account to review service orders. <button className="text-button" onClick={onAuth}>Sign in</button></div> : !orders.length ? <p className="control-help">There are no service requests yet.</p> :

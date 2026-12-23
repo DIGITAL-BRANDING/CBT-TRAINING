@@ -11,6 +11,8 @@ import { SessionsModule } from './sessions/sessions.module';
 import { HealthController } from './health.controller';
 import { StudentServicesModule } from './student-services/student-services.module';
 import { WalletModule } from './wallet/wallet.module';
+import { LearningModule } from './learning/learning.module';
+import { PricingModule } from './pricing/pricing.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { WalletModule } from './wallet/wallet.module';
     SessionsModule,
     StudentServicesModule,
     WalletModule,
+    PricingModule,
+    LearningModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

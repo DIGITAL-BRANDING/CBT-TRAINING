@@ -6,6 +6,12 @@ import { CreateServiceOrderDto } from './student-services.dto';
 import { KtechService, NETWORKS } from './ktech.service';
 import { StudentServicesService } from './student-services.service';
 
+/** Students see what they paid, not what the supplier charged the platform. */
+function forStudent<T extends { details: unknown }>(order: T) {
+  const { supplierPrice, supplierUnitPrice, ...details } = (order.details || {}) as Record<string, unknown>;
+  return { ...order, details };
+}
+
 @ApiTags('student services')
 @Controller('student-services')
 export class StudentServicesController {
@@ -18,25 +24,25 @@ export class StudentServicesController {
   async plans(@Param('network') network: string) {
     const normalized = network.toUpperCase();
     if (!NETWORKS.some(item => item === normalized)) return { plans: [] };
-    return { plans: await this.ktech.plans(normalized as typeof NETWORKS[number]) };
+    return { plans: await this.services.plans(normalized as typeof NETWORKS[number]) };
   }
 
   @Get('result-pins/prices')
-  async resultPinPrices() { return { prices: await this.ktech.examTokenPrices() }; }
+  async resultPinPrices() { return { prices: await this.services.pinPrices() }; }
 
   @Post('orders') @Auth()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateServiceOrderDto) {
-    return this.services.create(user.id, dto);
+    return this.services.create(user.id, dto).then(forStudent);
   }
 
   @Get('orders') @Auth()
-  mine(@CurrentUser() user: AuthUser) { return this.services.mine(user.id); }
+  mine(@CurrentUser() user: AuthUser) { return this.services.mine(user.id).then(orders => orders.map(forStudent)); }
 
   @Post('orders/:id/refresh') @Auth()
-  refresh(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.refresh(id, user.id); }
+  refresh(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.refresh(id, user.id).then(forStudent); }
 
   @Post('orders/:id/retry') @Auth()
-  retry(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.retry(id, user.id); }
+  retry(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.retry(id, user.id).then(forStudent); }
 
   @Get('admin/orders') @Auth(Role.ADMIN, Role.EDITOR)
   allOrders() { return this.services.all(); }

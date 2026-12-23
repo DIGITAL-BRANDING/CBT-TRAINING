@@ -57,12 +57,17 @@ model User {
   imports      ImportBatch[]
   serviceOrders ServiceOrder[]
   wallet        Wallet?
+  assistRequests AssistRequest[]
+  teacherProfile TeacherProfile?
+  lessonRequests LessonRequest[]
+  bookPurchases  BookPurchase[]
 }
 
 enum WalletTransactionKind {
   FUNDING
   PAYOUT
   SERVICE_PURCHASE
+  EARNING
 }
 
 enum WalletTransactionStatus {
@@ -268,4 +273,199 @@ model SessionAnswer {
   session         ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@unique([sessionId, questionId])
+}
+
+// ---- Learning centre ----
+
+// Admin-controlled settings such as price markups and lesson commission.
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// Uploaded files (book PDFs, covers, teacher documents, result files). Never exposed without a permission check.
+model FileAsset {
+  id        String   @id @default(uuid())
+  ownerId   String
+  name      String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
+enum AssistStatus {
+  SUBMITTED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
+
+model AssistService {
+  id          String          @id @default(uuid())
+  code        String          @unique
+  title       String
+  description String
+  priceKobo   Int             @default(0)
+  active      Boolean         @default(false)
+  sort        Int             @default(0)
+  requests    AssistRequest[]
+}
+
+model AssistRequest {
+  id              String        @id @default(uuid())
+  userId          String
+  serviceId       String
+  clientRequestId String
+  status          AssistStatus  @default(SUBMITTED)
+  priceKobo       Int
+  details         Json
+  response        String?
+  responseFileId  String?
+  handledById     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  user            User          @relation(fields: [userId], references: [id])
+  service         AssistService @relation(fields: [serviceId], references: [id])
+
+  @@unique([userId, clientRequestId])
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+enum TeacherStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum TeachingMode {
+  ONLINE
+  PHYSICAL
+  BOTH
+}
+
+model TeacherProfile {
+  id             String          @id @default(uuid())
+  userId         String          @unique
+  headline       String
+  bio            String
+  qualifications String
+  subjects       String[]
+  levels         String[]
+  state          String
+  town           String
+  mode           TeachingMode
+  feeKobo        Int
+  phone          String
+  documentId     String?
+  status         TeacherStatus   @default(PENDING)
+  adminNote      String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  user           User            @relation(fields: [userId], references: [id])
+  requests       LessonRequest[]
+
+  @@index([status, state])
+}
+
+enum LessonStatus {
+  REQUESTED
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  PAID
+  COMPLETED
+  DISPUTED
+  REFUNDED
+}
+
+model LessonRequest {
+  id             String         @id @default(uuid())
+  studentId      String
+  teacherId      String
+  subject        String
+  message        String
+  lessons        Int
+  mode           TeachingMode
+  totalKobo      Int
+  // Platform share, frozen when the student pays.
+  commissionKobo Int            @default(0)
+  status         LessonStatus   @default(REQUESTED)
+  under18        Boolean
+  contactName    String
+  contactPhone   String
+  disputeReason  String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  student        User           @relation(fields: [studentId], references: [id])
+  teacher        TeacherProfile @relation(fields: [teacherId], references: [id])
+
+  @@index([studentId, createdAt])
+  @@index([teacherId, createdAt])
+  @@index([status, createdAt])
+}
+
+enum BookCategory {
+  NOVEL
+  TEXTBOOK
+  STUDY_GUIDE
+  OTHER
+}
+
+model Book {
+  id          String         @id @default(uuid())
+  title       String
+  author      String
+  description String
+  category    BookCategory
+  priceKobo   Int            @default(0)
+  content     String?
+  fileId      String?
+  coverId     String?
+  published   Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  purchases   BookPurchase[]
+
+  @@index([published, category])
+}
+
+model BookPurchase {
+  id        String   @id @default(uuid())
+  userId    String
+  bookId    String
+  paidKobo  Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  book      Book     @relation(fields: [bookId], references: [id])
+
+  @@unique([userId, bookId])
+}
+
+enum NewsCategory {
+  JAMB
+  WAEC
+  NECO
+  ADMISSION
+  SCHOLARSHIP
+  GENERAL
+}
+
+model NewsPost {
+  id          String       @id @default(uuid())
+  title       String
+  category    NewsCategory
+  summary     String
+  body        String
+  sourceName  String?
+  sourceUrl   String?
+  published   Boolean      @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([published, publishedAt])
 }

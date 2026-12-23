@@ -3,9 +3,9 @@ export const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
-export async function api<T>(path: string, options: { token?: string; method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, options: { token?: string; method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  const timeout = window.setTimeout(() => controller.abort(), options.timeoutMs || 20000);
   try {
     const form = options.body instanceof FormData;
     const response = await fetch(API_BASE + path, {
@@ -37,4 +37,18 @@ export async function signIn(identifier: string, password: string): Promise<Auth
 }
 export function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+/** Fetches a protected file with the user's token and hands it to the browser as a download. */
+export async function downloadFile(path: string, token: string, fallbackName: string) {
+  const response = await fetch(API_BASE + path, { headers: { Authorization: 'Bearer ' + token } });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new ApiError(response.status, data?.message || 'The file could not be downloaded.');
+  }
+  const encoded = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get('Content-Disposition') || '')?.[1];
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url; link.download = encoded ? decodeURIComponent(encoded) : fallbackName;
+  document.body.appendChild(link); link.click(); link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

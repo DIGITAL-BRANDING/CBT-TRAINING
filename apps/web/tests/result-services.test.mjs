@@ -33,6 +33,6 @@ test('result checking offers all five boards and shows supplied card samples', a
   for (const board of ['waec', 'neco', 'nabteb', 'nbais']) assert.ok(choices.includes('/images/results/' + board + '-card.png'));
   assert.ok(choices.includes('/images/results/jamb-logo.png'));
   const token = renderToStaticMarkup(createElement(ResultServicesPage, { parts: ['services', 'token', 'NECO'] }));
-  assert.ok(token.includes('K-Tech purchasing is not connected yet'));
+  assert.ok(token.includes('View the current K-Tech price and stock'));
   assert.ok(token.includes('https://results.neco.gov.ng/'));
 });

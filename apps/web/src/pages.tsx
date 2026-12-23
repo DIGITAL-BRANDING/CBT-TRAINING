@@ -78,6 +78,16 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
     {dashboard.showExams && <section className="page-section"><SectionHeading title="Choose an exam" description="Pick a board to begin a focused practice session."/>
       <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} onClick={() => onExam(code)}/>)}</div>
     </section>}
+    <section className="page-section"><SectionHeading title="Learning centre" description="Teachers, books, help with school tasks and education news."/>
+      <div className="vtu-grid">{[
+        { route: 'help', icon: 'help', title: 'Student help desk', text: 'Get help checking results and completing applications.' },
+        { route: 'teachers', icon: 'user', title: 'Teachers', text: 'Book extra lessons or apply to teach.' },
+        { route: 'library', icon: 'book', title: 'Books & novels', text: 'Read textbooks, study guides and novels.' },
+        { route: 'news', icon: 'flag', title: 'Education news', text: 'JAMB, WAEC, NECO, admission and scholarship updates.' },
+      ].map(item => <a className="panel vtu-card" key={item.route} href={'#/' + item.route}>
+        <span className="service-link-icon"><Icon name={item.icon} size={24}/></span><h2>{item.title}</h2><p>{item.text}</p>
+      </a>)}</div>
+    </section>
     {dashboard.showServices && <ServicesPanel/>}
     {dashboard.showActivity && <section className="page-section"><SectionHeading title="Recent activity" description="Your latest practice and exam sessions." action={<button className="text-button" onClick={() => navigate('results')}>View all <Icon name="arrow" size={16}/></button>}/>
       <div className="panel">{history.length ? <HistoryList items={history.slice(0, 4)}/> :

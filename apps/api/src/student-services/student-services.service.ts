@@ -4,12 +4,25 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ExamType, JambService, KtechService, Network, transactionInfo } from './ktech.service';
 import { CreateServiceOrderDto } from './student-services.dto';
 import { WalletService } from '../wallet/wallet.service';
+import { PricingService } from '../pricing/pricing.service';
+import { airtimeCharge, dataCharge, pinCharge } from '../pricing/pricing';
 
 type Details = Record<string, string | number | null>;
 
 @Injectable()
 export class StudentServicesService {
-  constructor(private db: PrismaService, private ktech: KtechService, private wallet: WalletService) {}
+  constructor(private db: PrismaService, private ktech: KtechService, private wallet: WalletService, private pricing: PricingService) {}
+
+  /** Supplier data plans with the platform markup applied: exactly what the student will be charged. */
+  async plans(network: Network) {
+    const [plans, pricing] = await Promise.all([this.ktech.plans(network), this.pricing.get()]);
+    return plans.map(plan => ({ ...plan, price: plan.price === null || plan.price <= 0 ? plan.price : dataCharge(plan.price, pricing) }));
+  }
+
+  async pinPrices() {
+    const [prices, pricing] = await Promise.all([this.ktech.examTokenPrices(), this.pricing.get()]);
+    return prices.map(pin => ({ ...pin, unitPrice: pinCharge(pin.unitPrice, pricing) }));
+  }
 
   availability() {
     return { configured: this.ktech.configured, fulfilmentEnabled: this.ktech.fulfilmentEnabled, examPins: this.ktech.configured, electricity: false };
@@ -18,20 +31,21 @@ export class StudentServicesService {
   private async details(dto: CreateServiceOrderDto): Promise<Details> {
     if (dto.kind === 'AIRTIME') {
       if (!dto.network || !dto.phone || !dto.amount) throw new BadRequestException('Network, phone and amount are required.');
-      return { network: dto.network, phone: dto.phone, amount: dto.amount, chargeNaira: dto.amount };
+      return { network: dto.network, phone: dto.phone, amount: dto.amount, chargeNaira: airtimeCharge(dto.amount, await this.pricing.get()) };
     }
     if (dto.kind === 'DATA') {
       if (!dto.network || !dto.phone || !dto.planId) throw new BadRequestException('Network, phone and data plan are required.');
       const plan = (await this.ktech.plans(dto.network)).find(item => item.id === dto.planId);
       if (!plan) throw new BadRequestException('This data plan is unavailable.');
       if (plan.price === null || !Number.isFinite(plan.price) || plan.price <= 0) throw new ServiceUnavailableException('K-Tech has not provided a payable price for this data plan.');
-      return { network: dto.network, phone: dto.phone, planId: plan.id, planName: plan.name, supplierPrice: plan.price, chargeNaira: plan.price };
+      return { network: dto.network, phone: dto.phone, planId: plan.id, planName: plan.name, supplierPrice: plan.price, chargeNaira: dataCharge(plan.price, await this.pricing.get()) };
     }
     if (dto.kind === 'PIN') {
       if (!dto.examType || !dto.quantity) throw new BadRequestException('Exam board and quantity are required.');
       const item = (await this.ktech.examTokenPrices()).find(pin => pin.examType === dto.examType);
       if (!item || !item.isActive || item.inStock < dto.quantity) throw new BadRequestException('This result token is unavailable or out of stock.');
-      return { examType: dto.examType, label: item.label, quantity: dto.quantity, unitPrice: item.unitPrice, service: item.service, chargeNaira: item.unitPrice * dto.quantity };
+      const unitPrice = pinCharge(item.unitPrice, await this.pricing.get());
+      return { examType: dto.examType, label: item.label, quantity: dto.quantity, unitPrice, supplierUnitPrice: item.unitPrice, service: item.service, chargeNaira: unitPrice * dto.quantity };
     }
     if (!dto.service || !dto.registrationNumber || !dto.candidateFullName?.trim() || !dto.examYear) {
       throw new BadRequestException('JAMB service, registration number, candidate name and exam year are required.');

@@ -13,6 +13,8 @@ async function bootstrap() {
   const origins = (process.env.CORS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
 
   app.use(helmet());
+  // Books typed into the admin panel are larger than the 100 KB default.
+  app.useBodyParser('json', { limit: '2mb' });
   app.enableCors({ origin: isProd ? origins : true, credentials: true });
   app.setGlobalPrefix('v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

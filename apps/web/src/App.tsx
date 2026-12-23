@@ -13,6 +13,10 @@ import { AdminWorkspace } from './ControlPanel';
 import { usePortalContent } from './PortalProvider';
 import { ExamPinsPage, ServiceOrdersPage, VtuPage } from './ServiceDirectory';
 import { WalletPage } from './Wallet';
+import { HelpPage } from './learning/HelpPage';
+import { TeachersPage } from './learning/TeachersPage';
+import { LibraryPage } from './learning/LibraryPage';
+import { NewsPage } from './learning/NewsPage';
 import './workspace-navigation.css';
 import './wallet.css';
 
@@ -22,6 +26,10 @@ const links = [
   { route: 'bank', label: 'Question bank', icon: 'book' },
   { route: 'results', label: 'My results', icon: 'chart' },
   { route: 'services', label: 'All services', icon: 'grid' },
+  { route: 'help', label: 'Student help desk', icon: 'help' },
+  { route: 'teachers', label: 'Teachers', icon: 'user' },
+  { route: 'library', label: 'Books & novels', icon: 'book' },
+  { route: 'news', label: 'Education news', icon: 'flag' },
   { route: 'pins', label: 'Buy exam PINs', icon: 'clipboard' },
   { route: 'services/check', label: 'Result checking', icon: 'search' },
   { route: 'services/jamb', label: 'JAMB services', icon: 'briefcase' },
@@ -32,6 +40,7 @@ const links = [
 const navigationGroups = [
   { label: 'Overview', routes: ['overview'] },
   { label: 'Exam workspace', routes: ['practice', 'bank', 'results'] },
+  { label: 'Learning centre', routes: ['help', 'teachers', 'library', 'news'] },
   { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu', 'services'] },
   { label: 'Account', routes: ['wallet', 'orders'] },
 ];
@@ -158,6 +167,10 @@ export default function App() {
   else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
   else if (section === 'services') content = <ResultServicesPage parts={route.split('/')} auth={auth} onAuth={openAuth}/>;
+  else if (section === 'help') content = <HelpPage auth={auth} onAuth={openAuth}/>;
+  else if (section === 'teachers') content = <TeachersPage auth={auth} onAuth={openAuth}/>;
+  else if (section === 'library') content = <LibraryPage auth={auth} onAuth={openAuth} bookId={route.split('/')[1]}/>;
+  else if (section === 'news') content = <NewsPage/>;
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;

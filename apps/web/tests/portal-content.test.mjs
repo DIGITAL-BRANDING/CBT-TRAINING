@@ -50,7 +50,9 @@ test('PIN directory uses the configured visibility and display prices', async ()
   const pins = renderToStaticMarkup(createElement(PortalContext.Provider, { value: content }, createElement(ExamPinsPage)));
   assert.ok(!pins.includes('#/services/token/NECO'));
   assert.ok(pins.includes('#/services/token/WAEC'));
-  assert.ok(pins.includes('2,500'));
+  // Connected purchases show the live supplier price, so the legacy editor price is not rendered.
+  assert.ok(!pins.includes('2,500'));
+  assert.ok(pins.includes('Loading price'));
   const vtu = renderToStaticMarkup(createElement(PortalContext.Provider, { value: content }, createElement(VtuPage)));
   assert.ok(vtu.includes('VTU services unavailable'));
 });

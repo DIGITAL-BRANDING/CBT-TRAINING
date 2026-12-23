@@ -88,6 +88,8 @@ function VtuOrderForm({ category, auth, onAuth }: { category: string; auth: Auth
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [feePercent, setFeePercent] = useState(0);
+  useEffect(() => { api<{ airtimePercent: number }>('/pricing').then(p => setFeePercent(p.airtimePercent || 0)).catch(() => {}); }, []);
   useEffect(() => {
     if (category !== 'data') return;
     let active = true;
@@ -116,6 +118,7 @@ function VtuOrderForm({ category, auth, onAuth }: { category: string; auth: Auth
       <option value="">{loadingPlans ? 'Loading plans…' : plans.length ? 'Choose a plan' : 'No plans available'}</option>
       {plans.map(plan => <option key={plan.id} value={plan.id}>{plan.name}{plan.price ? ' · ₦' + plan.price.toLocaleString() : ''}</option>)}
     </select></label> : <label className="control-field">Amount in naira<input type="number" min="50" max="500000" step="1" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} required/></label>}
+    {category !== 'data' && feePercent > 0 && Number(amount) > 0 && <p className="result-pin-total">You pay ₦{(Number(amount) + Math.ceil(Math.round(Number(amount) * feePercent) / 100)).toLocaleString()} (includes {feePercent}% service fee)</p>}
     <OrderNotice message={message} error={error}/>
     <button className="button primary" disabled={busy || (category === 'data' && !plans.length)}>{busy ? 'Sending request…' : auth ? 'Request ' + (category === 'data' ? 'data' : 'airtime') : 'Sign in to continue'} <Icon name="arrow" size={16}/></button>
     <small>K-Tech processes the request directly using the partner wallet.</small>

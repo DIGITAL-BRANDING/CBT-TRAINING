@@ -33,6 +33,10 @@ docs/         Architecture notes and the question import format
 - **Scoring:** per-subject percentage (0–100), total is the sum (JAMB: out of 400).
 - Exam shapes (durations, question counts) live in `apps/api/src/sessions/exam-rules.ts` and are **defaults to verify against each board's current rules**.
 
+## Learning centre
+
+Student help desk, teachers and paid lessons, books and novels, education news and admin-controlled pricing. See [docs/LEARNING_CENTRE.md](docs/LEARNING_CENTRE.md) for deployment steps and money rules.
+
 ## Database: Supabase
 
 Production and staging use **Supabase** (managed PostgreSQL). The API talks to it through Prisma; see [docs/SUPABASE.md](docs/SUPABASE.md) for the connection strings, the required RLS step and the trade-offs. `docker-compose.yml` remains as an optional local database for offline development.
