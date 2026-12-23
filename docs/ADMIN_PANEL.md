@@ -1,0 +1,35 @@
+# Admin panel (AdminJS)
+
+The API serves a staff panel at `https://YOUR-API/admin`, with a dashboard and a profit and pricing page.
+
+## Turning it on
+
+1. Set `ADMIN_SESSION_SECRET` on the API service (Railway): a random value of at least 32 characters. Without it the panel stays off. `openssl rand -hex 32` makes one.
+2. Deploy, then run `npm run prisma:deploy` (the Docker start command already does). This adds the `AdminSession` table.
+3. Open `/admin` on the API address (not the web app address) and sign in with a staff email and password. **Change the seeded admin password first.**
+
+## Who can do what
+
+| Area | Admin | Editor |
+|---|---|---|
+| Users, teachers, lesson disputes, wallets, pricing | Yes | No |
+| Help requests (start, complete, reject and refund) | Yes | Yes |
+| News, books, questions, subjects and topics | Yes | Yes |
+| Service orders | View | View |
+
+Students cannot sign in.
+
+## Rules built into the panel
+
+- Wallets and transactions are view only. Approving, refunding and releasing use the same services as the app, so money moves once.
+- Only listed fields can be written (`src/admin/safe-resource.ts`). Password hashes, result PIN data and book text are never sent to the panel.
+- Sessions last 8 hours, are stored in the database and use a `SameSite=Strict` cookie. A removed or demoted staff member loses access on the next request.
+- Sign-in attempts are limited per address.
+
+## Still done on the website's `/board` page
+
+Uploading book PDFs and covers, attaching result documents, importing questions and editing landing page content.
+
+## Development
+
+Dashboard components are in `apps/api/admin-ui`. The Dockerfile bundles them at build time and sets `ADMIN_JS_SKIP_BUNDLE=true`.

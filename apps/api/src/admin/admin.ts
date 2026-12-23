@@ -1,0 +1,136 @@
+import { INestApplication, Logger } from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { AssistService } from '../learning/assist.service';
+import { sendFile } from '../learning/files';
+import { TeachersService } from '../learning/teachers.service';
+import { PricingDto } from '../pricing/pricing.dto';
+import { PricingService } from '../pricing/pricing.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { registerComponents } from './components';
+import { esm } from './esm';
+import { buildResources } from './resources';
+import { safeResource } from './safe-resource';
+import { createSessionStore } from './session-store';
+import { dashboardStats } from './stats';
+
+export const ADMIN_PATH = '/admin';
+
+/**
+ * Mounts AdminJS at /admin. It stays off unless ADMIN_SESSION_SECRET is set.
+ * Must run before Nest's body parsers are added: AdminJS reads request bodies itself.
+ */
+export async function mountAdminPanel(app: INestApplication) {
+  const logger = new Logger('AdminPanel');
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!secret) return logger.log('Disabled. Set ADMIN_SESSION_SECRET to enable /admin.');
+  if (secret.length < 32) return logger.error('Disabled: ADMIN_SESSION_SECRET must be at least 32 characters.');
+
+  const [{ default: AdminJS, ComponentLoader, ValidationError }, { default: express }, prismaAdapter, { default: session }] =
+    await Promise.all([esm('adminjs'), esm('@adminjs/express'), esm('@adminjs/prisma'), esm('express-session')]);
+  AdminJS.registerAdapter({ Database: prismaAdapter.Database, Resource: safeResource(prismaAdapter.Resource) });
+
+  const db = app.get(PrismaService);
+  const pricing = app.get(PricingService, { strict: false });
+  const componentLoader = new ComponentLoader();
+  const components = registerComponents(componentLoader);
+
+  const admin = new AdminJS({
+    rootPath: ADMIN_PATH,
+    loginPath: ADMIN_PATH + '/login',
+    logoutPath: ADMIN_PATH + '/logout',
+    componentLoader,
+    branding: { companyName: 'Kindness CBT', logo: false, withMadeWithLove: false },
+    locale: {
+      language: 'en',
+      translations: { en: {
+        components: { Login: { welcomeHeader: 'Kindness CBT', welcomeMessage: 'Staff sign in. Manage students, teachers, content and services.' } },
+        pages: { 'profit-pricing': 'Profit and pricing' },
+        properties: { priceKobo: 'Price', feeKobo: 'Fee per lesson', totalKobo: 'Total', commissionKobo: 'Commission', balanceKobo: 'Balance', amountKobo: 'Amount', paidKobo: 'Paid' },
+      } },
+    },
+    dashboard: {
+      component: components.Dashboard,
+      handler: async (_request: unknown, _response: unknown, context: any) => dashboardStats(db, context.currentAdmin.role),
+    },
+    pages: {
+      'profit-pricing': {
+        component: components.Pricing,
+        icon: 'DollarSign',
+        handler: async (request: any, _response: unknown, context: any) => {
+          if (context.currentAdmin?.role !== 'ADMIN') return { error: 'Only administrators can change prices.' };
+          if (request.method !== 'post') return { pricing: await pricing.get() };
+          const dto = plainToInstance(PricingDto, Object.fromEntries(Object.entries(request.payload || {}).map(([k, v]) => [k, v === '' ? NaN : Number(v)])));
+          const problems = await validate(dto, { whitelist: true });
+          if (problems.length) return { error: 'Check the values: ' + problems.map(p => Object.values(p.constraints || {})[0]).join('. ') };
+          return { pricing: await pricing.save(dto), saved: true };
+        },
+      },
+    },
+    resources: buildResources({
+      db, getModelByName: prismaAdapter.getModelByName, ValidationError, nairaComponent: components.Naira,
+      teachers: app.get(TeachersService, { strict: false }),
+      assist: app.get(AssistService, { strict: false }),
+    }),
+  });
+
+  /** The account is re-read on every request, so demoting someone takes effect immediately. */
+  const staff = async (id?: string) => {
+    const user = id ? await db.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true } }) : null;
+    return user && user.role !== 'STUDENT' ? user : null;
+  };
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const router = express.buildAuthenticatedRouter(
+    admin,
+    {
+      cookieName: 'kindness-admin',
+      cookiePassword: secret,
+      maxRetries: { count: 10, duration: 300 },
+      authenticate: async (email: string, password: string) => {
+        const user = await db.user.findUnique({ where: { email: String(email || '').trim().toLowerCase() } });
+        if (!user || user.role === 'STUDENT' || !(await bcrypt.compare(String(password || ''), user.passwordHash))) return null;
+        return { id: user.id, email: user.email, title: user.name, role: user.role };
+      },
+    },
+    null,
+    {
+      store: createSessionStore(session, db),
+      resave: false,
+      saveUninitialized: false,
+      // "strict" stops other websites from making the browser act on the panel.
+      cookie: { httpOnly: true, sameSite: 'strict', secure: isProd, maxAge: 8 * 3600 * 1000 },
+    },
+  );
+
+  router.get('/teacher-document/:id', async (req: any, res: any) => {
+    try {
+      if ((await staff(req.session?.adminUser?.id))?.role !== 'ADMIN') return res.status(403).send('Forbidden');
+      const file = await sendFile(db, (await db.teacherProfile.findUnique({ where: { id: String(req.params.id) } }))?.documentId);
+      const headers = file.getHeaders();
+      res.set({ 'Content-Type': headers.type, 'Content-Disposition': headers.disposition as string });
+      file.getStream().pipe(res);
+    } catch {
+      res.status(404).send('File not found.');
+    }
+  });
+
+  const server = app.getHttpAdapter().getInstance();
+  // Insert the role re-check right after the session is loaded, before any panel route.
+  const sessionLayer = router.stack.findIndex((layer: any) => layer.name === 'session');
+  router.use(async (req: any, res: any, next: (error?: unknown) => void) => {
+    try {
+      const current = req.session?.adminUser;
+      if (current) {
+        const user = await staff(current.id);
+        if (!user) return req.session.destroy(() => res.redirect(302, ADMIN_PATH + '/login'));
+        current.role = user.role;
+      }
+      next();
+    } catch (error) { next(error); }
+  });
+  router.stack.splice(sessionLayer + 1, 0, router.stack.pop());
+  server.use(ADMIN_PATH, router);
+  logger.log('Admin panel available at ' + ADMIN_PATH);
+}

@@ -108,5 +108,6 @@ class NewsController {
   imports: [PricingModule],
   controllers: [AssistController, TeachersController, LibraryController, NewsController],
   providers: [AssistService, TeachersService, LibraryService, NewsService],
+  exports: [AssistService, TeachersService],
 })
 export class LearningModule {}

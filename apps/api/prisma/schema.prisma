@@ -469,3 +469,12 @@ model NewsPost {
 
   @@index([published, publishedAt])
 }
+
+// Sign-in sessions for the AdminJS panel at /admin.
+model AdminSession {
+  sid       String   @id
+  data      Json
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
