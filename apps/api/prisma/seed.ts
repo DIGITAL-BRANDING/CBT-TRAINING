@@ -4,6 +4,7 @@ import * as bcrypt from 'bcryptjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AppModule } from '../src/app.module';
+import { DEFAULT_ADMIN_PASSWORD, isLocalDatabase } from '../src/common/admin-account';
 import { ImportService } from '../src/import/import.service';
 import { seedStudySamples } from './study-samples';
 
@@ -16,6 +17,17 @@ const SUBJECTS: [string, string][] = [
 ];
 
 async function main() {
+  // Checked before anything is written.
+  const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@kindness.local').trim().toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD;
+  if (password === DEFAULT_ADMIN_PASSWORD && !isLocalDatabase(process.env.DATABASE_URL)) {
+    throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in apps/api/.env first. The default password is only allowed on a local database.');
+  }
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing && existing.role !== Role.ADMIN) {
+    throw new Error(`${email} is already registered as ${existing.role}. Run "npm run admin:create" to make it an administrator with a new password.`);
+  }
+
   for (const [code, name] of [['JAMB', 'Joint Admissions and Matriculation Board'], ['WAEC', 'West African Examinations Council'], ['NECO', 'National Examinations Council']]) {
     const body = await prisma.examBody.upsert({ where: { code }, update: { name }, create: { code, name } });
     for (const [sc, sn] of SUBJECTS) {
@@ -27,8 +39,6 @@ async function main() {
     }
   }
 
-  const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@kindness.local').toLowerCase();
-  const password = process.env.SEED_ADMIN_PASSWORD ?? 'ChangeMe123!';
   const admin = await prisma.user.upsert({
     where: { email },
     update: {},
@@ -46,7 +56,8 @@ async function main() {
 
   console.log(`Seeded exam bodies and subjects. Admin: ${email}`);
   console.log(`Sample questions: ${result.created} created, ${result.updated} updated, ${result.failed} failed`);
-  if (password === 'ChangeMe123!') console.warn('WARNING: default admin password in use. Change it before deploying.');
+  if (existing) console.log('This admin already existed, so the password was NOT changed. Use "npm run admin:create" to reset it.');
+  if (password === DEFAULT_ADMIN_PASSWORD) console.warn('WARNING: default admin password in use. Change it before deploying.');
 }
 
 const task = process.argv.includes('--study-samples-only')

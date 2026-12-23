@@ -4,7 +4,7 @@ The database stays on Supabase; Railway runs only the NestJS API (from `apps/api
 
 ## Before you deploy
 1. Commit `apps/api/prisma/migrations/` (created by `prisma migrate dev`) and `apps/api/package-lock.json`. The container runs `prisma migrate deploy` on start and `npm ci` needs the lockfile. Never commit `.env`.
-2. For production use a **fresh Supabase project in a European region**, created with a strong admin password: set `SEED_ADMIN_PASSWORD` before running `migrate`, `db:rls` and `db:seed` against it. (The API has no change-password endpoint yet, so the seeded password is the real one.)
+2. For production use a **fresh Supabase project in a European region**, created with a strong admin password: set `SEED_ADMIN_PASSWORD` before running `migrate`, `db:rls` and `db:seed` against it. (The API has no change-password endpoint yet; to change it later, update `SEED_ADMIN_PASSWORD` and run `npm run admin:create`.)
 3. Generate a new `JWT_SECRET` for production.
 
 ## Railway steps

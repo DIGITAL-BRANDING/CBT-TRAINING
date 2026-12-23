@@ -83,7 +83,20 @@ The PWA stores downloaded sessions and queued answers in IndexedDB. It retries s
 
 See [Cloudflare Pages deployment](docs/DEPLOY_CLOUDFLARE.md) and [Railway deployment](docs/DEPLOY_RAILWAY.md).
 
-Seeded admin: `admin@kindness.local` / `ChangeMe123!` (override with `SEED_ADMIN_*` in `.env`; **change before deploying**).
+### Super admin
+
+`ADMIN` is the highest role. Set these in `apps/api/.env`:
+
+```bash
+SEED_ADMIN_EMAIL="you@yourdomain.com"
+SEED_ADMIN_PASSWORD="a-long-password-of-your-own"
+```
+
+- **New database:** `npm run db:seed` creates the exam bodies, subjects, sample questions and this admin.
+- **Create another admin, promote an account or reset a forgotten password:** `npm run admin:create`. It sets the role to `ADMIN` and replaces the password of that email.
+- **Inside the production container** (no dev tools there): `node dist/scripts/create-admin.js`.
+
+The default `admin@kindness.local` / `ChangeMe123!` is accepted only on a local database.
 
 ### Try it
 

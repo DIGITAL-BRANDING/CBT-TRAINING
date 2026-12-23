@@ -1,0 +1,296 @@
+diff --git a/README.md b/README.md
+index 725d5f1..6aea471 100644
+--- a/README.md
++++ b/README.md
+@@ -83,7 +83,20 @@ The PWA stores downloaded sessions and queued answers in IndexedDB. It retries s
+ 
+ See [Cloudflare Pages deployment](docs/DEPLOY_CLOUDFLARE.md) and [Railway deployment](docs/DEPLOY_RAILWAY.md).
+ 
+-Seeded admin: `admin@kindness.local` / `ChangeMe123!` (override with `SEED_ADMIN_*` in `.env`; **change before deploying**).
++### Super admin
++
++`ADMIN` is the highest role. Set these in `apps/api/.env`:
++
++```bash
++SEED_ADMIN_EMAIL="you@yourdomain.com"
++SEED_ADMIN_PASSWORD="a-long-password-of-your-own"
++```
++
++- **New database:** `npm run db:seed` creates the exam bodies, subjects, sample questions and this admin.
++- **Create another admin, promote an account or reset a forgotten password:** `npm run admin:create`. It sets the role to `ADMIN` and replaces the password of that email.
++- **Inside the production container** (no dev tools there): `node dist/scripts/create-admin.js`.
++
++The default `admin@kindness.local` / `ChangeMe123!` is accepted only on a local database.
+ 
+ ### Try it
+ 
+diff --git a/apps/api/package-lock.json b/apps/api/package-lock.json
+index 0785325..c8be16f 100644
+--- a/apps/api/package-lock.json
++++ b/apps/api/package-lock.json
+@@ -25,6 +25,7 @@
+         "class-transformer": "^0.5.1",
+         "class-validator": "^0.14.1",
+         "csv-parse": "^5.5.6",
++        "dotenv": "^16.6.1",
+         "exceljs": "^4.4.0",
+         "express-formidable": "^1.2.0",
+         "express-session": "^1.19.0",
+@@ -3798,6 +3799,18 @@
+         "rxjs": "^7.1.0"
+       }
+     },
++    "node_modules/@nestjs/config/node_modules/dotenv": {
++      "version": "16.4.5",
++      "resolved": "https://registry.npmjs.org/dotenv/-/dotenv-16.4.5.tgz",
++      "integrity": "sha512-ZmdL2rui+eB2YwhsWzjInR8LldtZHGDoQ1ugH85ppHKwpUHL7j7rN0Ti9NCnGiQbhaZ11FpR+7ao1dNsmduNUg==",
++      "license": "BSD-2-Clause",
++      "engines": {
++        "node": ">=12"
++      },
++      "funding": {
++        "url": "https://dotenvx.com"
++      }
++    },
+     "node_modules/@nestjs/core": {
+       "version": "10.4.22",
+       "resolved": "https://registry.npmjs.org/@nestjs/core/-/core-10.4.22.tgz",
+@@ -8108,9 +8121,9 @@
+       }
+     },
+     "node_modules/dotenv": {
+-      "version": "16.4.5",
+-      "resolved": "https://registry.npmjs.org/dotenv/-/dotenv-16.4.5.tgz",
+-      "integrity": "sha512-ZmdL2rui+eB2YwhsWzjInR8LldtZHGDoQ1ugH85ppHKwpUHL7j7rN0Ti9NCnGiQbhaZ11FpR+7ao1dNsmduNUg==",
++      "version": "16.6.1",
++      "resolved": "https://registry.npmjs.org/dotenv/-/dotenv-16.6.1.tgz",
++      "integrity": "sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==",
+       "license": "BSD-2-Clause",
+       "engines": {
+         "node": ">=12"
+diff --git a/apps/api/package.json b/apps/api/package.json
+index 41874ef..72aea9a 100644
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -15,6 +15,7 @@
+     "prisma:migrate": "prisma migrate dev",
+     "prisma:deploy": "prisma migrate deploy",
+     "db:seed": "prisma db seed",
++    "admin:create": "ts-node src/scripts/create-admin.ts",
+     "db:seed:study": "prisma db seed -- --study-samples-only",
+     "db:rls": "prisma db execute --file prisma/supabase-rls.sql --schema prisma/schema.prisma"
+   },
+@@ -36,6 +37,7 @@
+     "class-transformer": "^0.5.1",
+     "class-validator": "^0.14.1",
+     "csv-parse": "^5.5.6",
++    "dotenv": "^16.6.1",
+     "exceljs": "^4.4.0",
+     "express-formidable": "^1.2.0",
+     "express-session": "^1.19.0",
+diff --git a/apps/api/prisma/seed.ts b/apps/api/prisma/seed.ts
+index 57a8bc3..9ab203d 100644
+--- a/apps/api/prisma/seed.ts
++++ b/apps/api/prisma/seed.ts
+@@ -4,6 +4,7 @@ import * as bcrypt from 'bcryptjs';
+ import { readFileSync } from 'node:fs';
+ import { join } from 'node:path';
+ import { AppModule } from '../src/app.module';
++import { DEFAULT_ADMIN_PASSWORD, isLocalDatabase } from '../src/common/admin-account';
+ import { ImportService } from '../src/import/import.service';
+ import { seedStudySamples } from './study-samples';
+ 
+@@ -16,6 +17,17 @@ const SUBJECTS: [string, string][] = [
+ ];
+ 
+ async function main() {
++  // Checked before anything is written.
++  const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@kindness.local').trim().toLowerCase();
++  const password = process.env.SEED_ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD;
++  if (password === DEFAULT_ADMIN_PASSWORD && !isLocalDatabase(process.env.DATABASE_URL)) {
++    throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in apps/api/.env first. The default password is only allowed on a local database.');
++  }
++  const existing = await prisma.user.findUnique({ where: { email } });
++  if (existing && existing.role !== Role.ADMIN) {
++    throw new Error(`${email} is already registered as ${existing.role}. Run "npm run admin:create" to make it an administrator with a new password.`);
++  }
++
+   for (const [code, name] of [['JAMB', 'Joint Admissions and Matriculation Board'], ['WAEC', 'West African Examinations Council'], ['NECO', 'National Examinations Council']]) {
+     const body = await prisma.examBody.upsert({ where: { code }, update: { name }, create: { code, name } });
+     for (const [sc, sn] of SUBJECTS) {
+@@ -27,8 +39,6 @@ async function main() {
+     }
+   }
+ 
+-  const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@kindness.local').toLowerCase();
+-  const password = process.env.SEED_ADMIN_PASSWORD ?? 'ChangeMe123!';
+   const admin = await prisma.user.upsert({
+     where: { email },
+     update: {},
+@@ -46,7 +56,8 @@ async function main() {
+ 
+   console.log(`Seeded exam bodies and subjects. Admin: ${email}`);
+   console.log(`Sample questions: ${result.created} created, ${result.updated} updated, ${result.failed} failed`);
+-  if (password === 'ChangeMe123!') console.warn('WARNING: default admin password in use. Change it before deploying.');
++  if (existing) console.log('This admin already existed, so the password was NOT changed. Use "npm run admin:create" to reset it.');
++  if (password === DEFAULT_ADMIN_PASSWORD) console.warn('WARNING: default admin password in use. Change it before deploying.');
+ }
+ 
+ const task = process.argv.includes('--study-samples-only')
+diff --git a/apps/api/src/common/admin-account.spec.ts b/apps/api/src/common/admin-account.spec.ts
+new file mode 100644
+index 0000000..9e0c070
+--- /dev/null
++++ b/apps/api/src/common/admin-account.spec.ts
+@@ -0,0 +1,22 @@
++import { adminProblem, DEFAULT_ADMIN_PASSWORD, isLocalDatabase } from './admin-account';
++
++describe('admin account rules', () => {
++  it('accepts a proper email and password', () => {
++    expect(adminProblem('boss@example.com', 'a-long-password')).toBeNull();
++  });
++
++  it.each([
++    ['not-an-email', 'a-long-password'],
++    ['boss@example.com', DEFAULT_ADMIN_PASSWORD],
++    ['boss@example.com', 'short'],
++    ['boss@example.com', 'x'.repeat(73)],
++  ])('rejects %s / %s', (email, password) => {
++    expect(adminProblem(email, password)).not.toBeNull();
++  });
++
++  it('tells a local database from a hosted one', () => {
++    expect(isLocalDatabase('postgresql://u:p@localhost:5432/db')).toBe(true);
++    expect(isLocalDatabase('postgresql://u:p@aws-0-eu.pooler.supabase.com:6543/postgres')).toBe(false);
++    expect(isLocalDatabase(undefined)).toBe(false);
++  });
++});
+diff --git a/apps/api/src/common/admin-account.ts b/apps/api/src/common/admin-account.ts
+new file mode 100644
+index 0000000..6b7ac23
+--- /dev/null
++++ b/apps/api/src/common/admin-account.ts
+@@ -0,0 +1,18 @@
++export const DEFAULT_ADMIN_PASSWORD = 'ChangeMe123!';
++
++export function isLocalDatabase(url: string | undefined) {
++  try {
++    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url ?? '').hostname);
++  } catch {
++    return false;
++  }
++}
++
++/** Returns why these details cannot be used for an administrator, or null if they can. */
++export function adminProblem(email: string, password: string) {
++  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return 'SEED_ADMIN_EMAIL must be a real email address.';
++  if (password === DEFAULT_ADMIN_PASSWORD) return 'Choose your own SEED_ADMIN_PASSWORD, not the default one.';
++  // bcrypt ignores everything after 72 bytes, and the login form rejects longer input.
++  if (password.length < 12 || Buffer.byteLength(password) > 72) return 'SEED_ADMIN_PASSWORD must be 12 to 72 characters.';
++  return null;
++}
+diff --git a/apps/api/src/scripts/create-admin.ts b/apps/api/src/scripts/create-admin.ts
+new file mode 100644
+index 0000000..a337890
+--- /dev/null
++++ b/apps/api/src/scripts/create-admin.ts
+@@ -0,0 +1,29 @@
++/**
++ * Creates an administrator, or promotes the account with that email and replaces its password.
++ * Reads SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD. Local: npm run admin:create
++ */
++import 'dotenv/config';
++import { PrismaClient, Role } from '@prisma/client';
++import * as bcrypt from 'bcryptjs';
++import { adminProblem } from '../common/admin-account';
++
++async function main(db: PrismaClient) {
++  const email = (process.env.SEED_ADMIN_EMAIL ?? '').trim().toLowerCase();
++  const password = process.env.SEED_ADMIN_PASSWORD ?? '';
++  const problem = adminProblem(email, password);
++  if (problem) throw new Error(problem);
++
++  const existing = await db.user.findUnique({ where: { email }, select: { role: true } });
++  const passwordHash = await bcrypt.hash(password, 12);
++  await db.user.upsert({
++    where: { email },
++    update: { passwordHash, role: Role.ADMIN },
++    create: { name: 'Kindness Admin', email, passwordHash, role: Role.ADMIN },
++  });
++  console.log(existing
++    ? `Updated ${email}: was ${existing.role}, now ADMIN with the new password.`
++    : `Created administrator ${email}.`);
++}
++
++const db = new PrismaClient();
++main(db).catch((error) => { console.error(error.message); process.exitCode = 1; }).finally(() => db.$disconnect());
+diff --git a/apps/api/src/student-services/student-services.service.spec.ts b/apps/api/src/student-services/student-services.service.spec.ts
+new file mode 100644
+index 0000000..b62a30b
+--- /dev/null
++++ b/apps/api/src/student-services/student-services.service.spec.ts
+@@ -0,0 +1,23 @@
++import { StudentServicesService } from './student-services.service';
++
++function setup(providerStatus: string) {
++  const order = { id: 'o1', userId: 'u1', kind: 'AIRTIME', status: 'PENDING', providerReference: 'ref', providerStatus: 'pending', details: {} };
++  const db = { serviceOrder: { findFirst: jest.fn().mockResolvedValue(order), update: jest.fn(({ data }) => ({ ...order, ...data })) } };
++  const ktech = { transaction: jest.fn().mockResolvedValue({ status: true, data: { status: providerStatus, reference: 'ref' } }) };
++  const wallet = { settleServiceOrder: jest.fn() };
++  return { wallet, service: new StudentServicesService(db as any, ktech as any, wallet as any, {} as any) };
++}
++
++describe('refreshing a service order', () => {
++  it.each([['failed', false], ['successful', true]])('settles the held money when the supplier says %s', async (status, delivered) => {
++    const { service, wallet } = setup(status);
++    await service.refresh('o1', 'u1');
++    expect(wallet.settleServiceOrder).toHaveBeenCalledWith('o1', delivered, expect.anything());
++  });
++
++  it('keeps the money held while the order is still pending', async () => {
++    const { service, wallet } = setup('processing');
++    await service.refresh('o1', 'u1');
++    expect(wallet.settleServiceOrder).not.toHaveBeenCalled();
++  });
++});
+diff --git a/apps/api/src/student-services/student-services.service.ts b/apps/api/src/student-services/student-services.service.ts
+index 633a390..04a27af 100644
+--- a/apps/api/src/student-services/student-services.service.ts
++++ b/apps/api/src/student-services/student-services.service.ts
+@@ -94,8 +94,10 @@ export class StudentServicesService {
+   mine(userId: string) {
+     return this.db.serviceOrder.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50 });
+   }
+-  all() {
+-    return this.db.serviceOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { name: true, email: true, phone: true } } } });
++  async all() {
++    const orders = await this.db.serviceOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { name: true, email: true, phone: true } } } });
++    // providerData holds the PINs a student paid for; staff do not need them to follow an order.
++    return orders.map(({ providerData, ...order }) => order);
+   }
+   private async order(id: string, userId?: string) {
+     const order = await this.db.serviceOrder.findFirst({ where: { id, ...(userId ? { userId } : {}) } });
+@@ -145,6 +147,10 @@ export class StudentServicesService {
+     const info = transactionInfo(response, order.kind === 'JAMB');
+     // Retain the original reference when the status response omits it.
+     const status: ServiceOrderStatus = info.status === 'REVIEW' ? order.status : info.status;
++    // The held money moves with the order: refunded when the supplier declines, kept when it delivers.
++    // Settle first, so a failure here leaves the order open and the student can check it again.
++    if (status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, response);
++    else if (status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, response);
+     return this.db.serviceOrder.update({ where: { id }, data: { status, providerStatus: info.providerStatus || order.providerStatus } });
+   }
+ 
+diff --git a/docs/DEPLOY_RAILWAY.md b/docs/DEPLOY_RAILWAY.md
+index 413844e..1c89345 100644
+--- a/docs/DEPLOY_RAILWAY.md
++++ b/docs/DEPLOY_RAILWAY.md
+@@ -4,7 +4,7 @@ The database stays on Supabase; Railway runs only the NestJS API (from `apps/api
+ 
+ ## Before you deploy
+ 1. Commit `apps/api/prisma/migrations/` (created by `prisma migrate dev`) and `apps/api/package-lock.json`. The container runs `prisma migrate deploy` on start and `npm ci` needs the lockfile. Never commit `.env`.
+-2. For production use a **fresh Supabase project in a European region**, created with a strong admin password: set `SEED_ADMIN_PASSWORD` before running `migrate`, `db:rls` and `db:seed` against it. (The API has no change-password endpoint yet, so the seeded password is the real one.)
++2. For production use a **fresh Supabase project in a European region**, created with a strong admin password: set `SEED_ADMIN_PASSWORD` before running `migrate`, `db:rls` and `db:seed` against it. (The API has no change-password endpoint yet; to change it later, update `SEED_ADMIN_PASSWORD` and run `npm run admin:create`.)
+ 3. Generate a new `JWT_SECRET` for production.
+ 
+ ## Railway steps

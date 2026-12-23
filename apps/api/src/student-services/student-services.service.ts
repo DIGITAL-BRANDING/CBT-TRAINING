@@ -94,8 +94,10 @@ export class StudentServicesService {
   mine(userId: string) {
     return this.db.serviceOrder.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50 });
   }
-  all() {
-    return this.db.serviceOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { name: true, email: true, phone: true } } } });
+  async all() {
+    const orders = await this.db.serviceOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { name: true, email: true, phone: true } } } });
+    // providerData holds the PINs a student paid for; staff do not need them to follow an order.
+    return orders.map(({ providerData, ...order }) => order);
   }
   private async order(id: string, userId?: string) {
     const order = await this.db.serviceOrder.findFirst({ where: { id, ...(userId ? { userId } : {}) } });
@@ -145,6 +147,10 @@ export class StudentServicesService {
     const info = transactionInfo(response, order.kind === 'JAMB');
     // Retain the original reference when the status response omits it.
     const status: ServiceOrderStatus = info.status === 'REVIEW' ? order.status : info.status;
+    // The held money moves with the order: refunded when the supplier declines, kept when it delivers.
+    // Settle first, so a failure here leaves the order open and the student can check it again.
+    if (status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, response);
+    else if (status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, response);
     return this.db.serviceOrder.update({ where: { id }, data: { status, providerStatus: info.providerStatus || order.providerStatus } });
   }
 

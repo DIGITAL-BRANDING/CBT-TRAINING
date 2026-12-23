@@ -15,6 +15,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "admin:create": "ts-node src/scripts/create-admin.ts",
     "db:seed:study": "prisma db seed -- --study-samples-only",
     "db:rls": "prisma db execute --file prisma/supabase-rls.sql --schema prisma/schema.prisma"
   },
@@ -36,6 +37,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "csv-parse": "^5.5.6",
+    "dotenv": "^16.6.1",
     "exceljs": "^4.4.0",
     "express-formidable": "^1.2.0",
     "express-session": "^1.19.0",
