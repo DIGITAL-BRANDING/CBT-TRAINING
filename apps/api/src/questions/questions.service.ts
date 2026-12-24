@@ -8,7 +8,7 @@ import { STARTER_SOURCE } from '../common/starter-source';
 export class QuestionsService {
   constructor(private prisma: PrismaService) {}
 
-  private subjectWhere(q: { exam?: string; subject?: string; area?: QueryQuestionsDto['area'] }) {
+  private subjectWhere(q: { exam?: string; subject?: string; area?: QueryQuestionsDto['area'] }): Prisma.SubjectWhereInput {
     return {
       ...(q.subject ? { code: q.subject.toUpperCase() } : {}),
       ...(q.exam ? { examBody: { code: q.exam.toUpperCase() } } : {}),
