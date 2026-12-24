@@ -41,6 +41,33 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
     <Icon name="chevron" size={18}/>
   </button>)}</div>;
 }
+const jambObjectivePdfs = [
+  { subject: 'Biology', group: 'Science', file: 'JAMB-Biology-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Chemistry', group: 'Science', file: 'JAMB-Chemistry-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Mathematics', group: 'Science', file: 'JAMB-Mathematics-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Physics', group: 'Science', file: 'JAMB-Physics-2015-Objective-StudentFirst.pdf' },
+  { subject: 'English Language', group: 'Arts', file: 'JAMB-English-Language-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Literature in English', group: 'Arts', file: 'JAMB-Literature-In-English-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Government', group: 'Arts', file: 'JAMB-Government-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Christian Religious Studies', group: 'Arts', file: 'JAMB-Christian-Religious-Studies-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Islamic Religious Studies', group: 'Arts', file: 'JAMB-Islamic-Religious-Studies-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Commerce', group: 'Commercial', file: 'JAMB-Commerce-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Economics', group: 'Commercial', file: 'JAMB-Economics-2015-Objective-StudentFirst.pdf' },
+  { subject: 'Financial Accounting', group: 'Commercial', file: 'JAMB-Financial-Accounting-2015-Objective-StudentFirst.pdf' },
+] as const;
+function JambObjectiveResources() {
+  const [group, setGroup] = useState<'All' | 'Science' | 'Arts' | 'Commercial'>('All');
+  const resources = group === 'All' ? jambObjectivePdfs : jambObjectivePdfs.filter(item => item.group === group);
+  return <section className="page-section jamb-resources">
+    <SectionHeading title="JAMB objective questions" description="Open a subject pack and practise with the 2015 objective questions."/>
+    <div className="resource-filters" role="tablist" aria-label="JAMB question groups">{(['All', 'Science', 'Arts', 'Commercial'] as const).map(item => <button key={item} className={group === item ? 'active' : ''} role="tab" aria-selected={group === item} onClick={() => setGroup(item)}>{item}</button>)}</div>
+    <div className="resource-grid">{resources.map(item => <article className="resource-card" key={item.file}>
+      <span className={'resource-icon ' + item.group.toLowerCase()}><Icon name={item.group === 'Science' ? 'flask' : item.group === 'Arts' ? 'book' : 'chart'} size={20}/></span>
+      <div className="resource-card-copy"><span className="resource-group">{item.group}</span><h3>{item.subject}</h3><p>JAMB 2015 objective questions</p></div>
+      <div className="resource-actions"><a href={'/docs/' + item.file} target="_blank" rel="noopener noreferrer" className="resource-open">Open PDF <Icon name="external" size={14}/></a><a href={'/docs/' + item.file} download className="resource-download" aria-label={'Download ' + item.subject + ' questions'}><Icon name="download" size={16}/></a></div>
+    </article>)}</div>
+  </section>;
+}
 export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: HistoryItem[]; queued: number; auth: AuthState | null; onExam: (code: string) => void; onAuth: () => void }) {
   const { dashboard } = usePortalContent();
   const [wallet, setWallet] = useState<{ balanceKobo: number; accounts: Array<{ account_number?: string; accountNumber?: string; bank_name?: string; bankName?: string }> } | null>(null);
@@ -88,6 +115,7 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
         <span className="service-link-icon"><Icon name={item.icon} size={24}/></span><h2>{item.title}</h2><p>{item.text}</p>
       </a>)}</div>
     </section>
+    <JambObjectiveResources/>
     {dashboard.showServices && <ServicesPanel/>}
     {dashboard.showActivity && <section className="page-section"><SectionHeading title="Recent activity" description="Your latest practice and exam sessions." action={<button className="text-button" onClick={() => navigate('results')}>View all <Icon name="arrow" size={16}/></button>}/>
       <div className="panel">{history.length ? <HistoryList items={history.slice(0, 4)}/> :

@@ -28,8 +28,9 @@ export class WalletController {
   @Post('transfers/:reference/refresh') @Auth()
   refreshPayout(@CurrentUser() user: AuthUser, @Param('reference') reference: string) { return this.wallet.refreshPayout(user.id, reference); }
 
-  // KatPay webhook. Public on purpose (KatPay cannot log in), and safe because nothing in the body is trusted:
-  // the service re-checks the payment with KatPay's authenticated API before crediting.
+  // KatPay webhook. Public on purpose (KatPay cannot log in). Dynamic transfer events are re-checked
+  // through KatPay's authenticated API; permanent-account events are matched to an account and provider
+  // reference and posted atomically, so retries cannot double-credit a wallet.
   @Post('katpay/callback') @HttpCode(200) @Throttle({ default: { limit: 120, ttl: 60_000 } })
   katpayCallback(@Body() body: unknown) { return this.wallet.handleKatpayCallback(body); }
 }

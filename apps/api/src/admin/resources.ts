@@ -130,7 +130,10 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
     }),
     resource('AssistService', 'Student services', isStaff, { properties: price,
       actions: { edit: { isAccessible: isAdmin, before: [checkPrice] } } }),
-    resource('ServiceOrder', 'Student services', isStaff, { listProperties: ['user', 'kind', 'status', 'createdAt'] }),
+    resource('ServiceOrder', 'Student services', isStaff, {
+      listProperties: ['user', 'kind', 'status', 'paidAmountKobo', 'providerStatus', 'providerReference', 'createdAt'],
+      properties: money('paidAmountKobo'),
+    }),
     resource('LessonRequest', 'Student services', isAdmin, {
       listProperties: ['subject', 'student', 'teacher', 'status', 'totalKobo'],
       properties: money('totalKobo', 'commissionKobo'),
@@ -156,9 +159,13 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
     resource('Subject', 'Content', isStaff),
     resource('Topic', 'Content', isStaff),
     resource('ExamBody', 'Content', isStaff),
+    resource('ExamSession', 'CBT & reports', isAdmin, {
+      listProperties: ['user', 'examBody', 'mode', 'status', 'score', 'totalQuestions', 'startedAt', 'submittedAt'],
+      sort: { sortBy: 'startedAt', direction: 'desc' },
+    }),
 
     resource('Wallet', 'Money (view only)', isAdmin, { listProperties: ['user', 'balanceKobo', 'updatedAt'], properties: money('balanceKobo') }),
-    resource('WalletTransaction', 'Money (view only)', isAdmin, { listProperties: ['description', 'kind', 'status', 'amountKobo', 'createdAt'], properties: money('amountKobo'), sort: { sortBy: 'createdAt', direction: 'desc' } }),
+    resource('WalletTransaction', 'Money (view only)', isAdmin, { listProperties: ['wallet', 'description', 'reference', 'providerReference', 'kind', 'status', 'amountKobo', 'createdAt'], properties: money('amountKobo'), sort: { sortBy: 'createdAt', direction: 'desc' } }),
     resource('BookPurchase', 'Money (view only)', isAdmin, { properties: money('paidKobo') }),
   ];
 }

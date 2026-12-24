@@ -4,5 +4,10 @@ import { join } from 'path';
 const ui = (name: string) => join(__dirname, '../../admin-ui', name);
 
 export function registerComponents(loader: any) {
-  return { Dashboard: loader.add('Dashboard', ui('dashboard')) as string, Pricing: loader.add('PricingPage', ui('pricing')) as string, Naira: loader.add('Naira', ui('naira')) as string };
+  return {
+    Dashboard: loader.add('Dashboard', ui('dashboard')) as string,
+    Pricing: loader.add('PricingPage', ui('pricing')) as string,
+    Reports: loader.add('ReportsPage', ui('reports')) as string,
+    Naira: loader.add('Naira', ui('naira')) as string,
+  };
 }

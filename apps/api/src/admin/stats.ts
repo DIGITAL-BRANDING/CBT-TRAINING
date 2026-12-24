@@ -40,3 +40,44 @@ export async function dashboardStats(db: PrismaClient, role: Role) {
     fundedKobo: funded._sum.amountKobo || 0,
   };
 }
+
+/** Detailed operating figures used by the AdminJS reports page. Money is returned in kobo. */
+export async function operationalReports(db: PrismaClient, role: Role) {
+  if (role !== Role.ADMIN) return { role, error: 'Only administrators can view operational reports.' };
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  const staleBefore = new Date(Date.now() - 30 * 60 * 1000);
+  const [
+    students, sessions, submittedSessions, questions, books, news,
+    walletBalance, funding, servicePayments, payouts, ledgerGroups, transactionGroups,
+    serviceOrders, staleFunding, recent,
+  ] = await Promise.all([
+    db.user.count({ where: { role: 'STUDENT' } }),
+    db.examSession.count({ where: { startedAt: { gte: since } } }),
+    db.examSession.count({ where: { status: 'SUBMITTED', submittedAt: { gte: since } } }),
+    db.question.count({ where: { status: 'PUBLISHED' } }),
+    db.book.count({ where: { published: true } }),
+    db.newsPost.count({ where: { published: true } }),
+    db.wallet.aggregate({ _sum: { balanceKobo: true } }),
+    db.walletTransaction.aggregate({ _sum: { amountKobo: true }, where: { kind: 'FUNDING', status: 'COMPLETED', createdAt: { gte: since } } }),
+    db.walletTransaction.aggregate({ _sum: { amountKobo: true }, where: { kind: 'SERVICE_PURCHASE', status: 'COMPLETED', createdAt: { gte: since } } }),
+    db.walletTransaction.aggregate({ _sum: { amountKobo: true }, where: { kind: 'PAYOUT', status: 'COMPLETED', createdAt: { gte: since } } }),
+    db.walletTransaction.groupBy({ by: ['kind'], where: { status: 'COMPLETED' }, _sum: { amountKobo: true } }),
+    db.walletTransaction.groupBy({ by: ['kind', 'status'], where: { createdAt: { gte: since } }, _count: { _all: true }, _sum: { amountKobo: true } }),
+    db.serviceOrder.groupBy({ by: ['kind', 'status'], _count: { _all: true } }),
+    db.walletTransaction.count({ where: { kind: 'FUNDING', status: { in: ['PENDING', 'PROCESSING', 'REVIEW'] }, createdAt: { lt: staleBefore } } }),
+    db.walletTransaction.findMany({ orderBy: { createdAt: 'desc' }, take: 12,
+      select: { id: true, description: true, amountKobo: true, kind: true, status: true, reference: true, providerReference: true, createdAt: true } }),
+  ]);
+  const ledger = Object.fromEntries(ledgerGroups.map(row => [row.kind, row._sum.amountKobo || 0]));
+  const ledgerBalanceKobo = (ledger.FUNDING || 0) + (ledger.EARNING || 0) - (ledger.SERVICE_PURCHASE || 0) - (ledger.PAYOUT || 0);
+  const walletBalanceKobo = walletBalance._sum.balanceKobo || 0;
+  return {
+    role, generatedAt: new Date().toISOString(), since: since.toISOString(),
+    students, sessions, submittedSessions, questions, books, news,
+    walletBalanceKobo, ledgerBalanceKobo, balanceDifferenceKobo: walletBalanceKobo - ledgerBalanceKobo,
+    fundedKobo: funding._sum.amountKobo || 0,
+    servicePaymentsKobo: servicePayments._sum.amountKobo || 0,
+    payoutsKobo: payouts._sum.amountKobo || 0,
+    transactionGroups, serviceOrders, staleFunding, recent,
+  };
+}

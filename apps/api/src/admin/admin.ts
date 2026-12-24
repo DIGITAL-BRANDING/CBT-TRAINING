@@ -13,7 +13,7 @@ import { esm } from './esm';
 import { buildResources } from './resources';
 import { safeResource } from './safe-resource';
 import { createSessionStore } from './session-store';
-import { dashboardStats } from './stats';
+import { dashboardStats, operationalReports } from './stats';
 
 export const ADMIN_PATH = '/admin';
 
@@ -46,7 +46,7 @@ export async function mountAdminPanel(app: INestApplication) {
       language: 'en',
       translations: { en: {
         components: { Login: { welcomeHeader: 'Kindness CBT', welcomeMessage: 'Staff sign in. Manage students, teachers, content and services.' } },
-        pages: { 'profit-pricing': 'Profit and pricing' },
+        pages: { 'profit-pricing': 'Profit and pricing', reports: 'Operational reports' },
         properties: { priceKobo: 'Price', feeKobo: 'Fee per lesson', totalKobo: 'Total', commissionKobo: 'Commission', balanceKobo: 'Balance', amountKobo: 'Amount', paidKobo: 'Paid' },
       } },
     },
@@ -66,6 +66,11 @@ export async function mountAdminPanel(app: INestApplication) {
           if (problems.length) return { error: 'Check the values: ' + problems.map(p => Object.values(p.constraints || {})[0]).join('. ') };
           return { pricing: await pricing.save(dto), saved: true };
         },
+      },
+      reports: {
+        component: components.Reports,
+        icon: 'BarChart2',
+        handler: async (_request: unknown, _response: unknown, context: any) => operationalReports(db, context.currentAdmin.role),
       },
     },
     resources: buildResources({

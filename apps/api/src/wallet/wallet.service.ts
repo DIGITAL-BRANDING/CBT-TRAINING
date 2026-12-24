@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/auth.decorators';
 import { FundWalletDto, WalletPayoutDto } from './wallet.dto';
 import { KatpayService } from './katpay.service';
-import { extractCandidates } from './katpay-callback.util';
+import { extractCandidates, extractVirtualAccountPayment } from './katpay-callback.util';
 
 type KatpayAccount = { account_number: string; account_name: string; bank_name: string; provider_reference?: string; status?: string };
 function dataOf(result: unknown) { return (result as { data?: Record<string, unknown> })?.data ?? {}; }
@@ -14,6 +14,16 @@ function normalizePhone(phone: string) {
   if (digits.startsWith('234')) return '+' + digits;
   if (digits.startsWith('0')) return '+234' + digits.slice(1);
   return '+' + digits;
+}
+function normalizeAccountNumber(value: unknown) {
+  return String(value ?? '').replace(/\D/g, '');
+}
+function accountRows(value: unknown): KatpayAccount[] {
+  if (Array.isArray(value)) return value as KatpayAccount[];
+  if (value && typeof value === 'object' && Array.isArray((value as { accounts?: unknown }).accounts)) {
+    return (value as { accounts: unknown[] }).accounts as KatpayAccount[];
+  }
+  return [];
 }
 
 @Injectable()
@@ -149,22 +159,31 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * KatPay webhook. The body is only used to learn WHICH of our payments to check; the amount and status always
-   * come from KatPay's authenticated verify call, so a forged request cannot credit anything.
+   * KatPay webhook. Dynamic transfer events use KatPay's authenticated verify endpoint before crediting.
+   * Permanent-account events use the documented net amount after account/merchant/status checks,
+   * with provider-reference idempotency and an atomic balance update.
    */
   async handleKatpayCallback(body: unknown) {
     let raw = '';
     try { raw = JSON.stringify(body ?? {}); } catch { raw = '[unserialisable body]'; }
     this.logger.log('KATPAY_WEBHOOK ' + raw.slice(0, 4000));
 
+    const virtualPayment = extractVirtualAccountPayment(body);
+    if (virtualPayment) {
+      const result = await this.creditVirtualAccountPayment(virtualPayment);
+      if (result.kind === 'credited') return { received: true, settled: 1, staticAccount: true };
+      if (result.kind === 'duplicate') return { received: true, settled: 0, duplicate: true, staticAccount: true };
+      return { received: true, settled: 0, ignored: result.reason, staticAccount: true };
+    }
+
     const { references, uuids } = extractCandidates(body);
     const entries = await this.db.walletTransaction.findMany({
-      where: { kind: 'FUNDING', status: { in: ['PENDING', 'PROCESSING'] },
+      where: { kind: 'FUNDING', status: { in: ['PENDING', 'PROCESSING', 'REVIEW'] },
         OR: [{ reference: { in: references } }, { providerReference: { in: uuids } }] },
       take: 10,
     });
     if (!entries.length) {
-      this.logger.warn('KATPAY_WEBHOOK matched no pending funding request. Credits sent straight to a permanent account number are not auto-credited yet.');
+      this.logger.warn('KATPAY_WEBHOOK matched no pending funding request.');
       return { received: true, settled: 0 };
     }
     let settled = 0;
@@ -183,13 +202,80 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     return { received: true, settled };
   }
 
+  /**
+   * Credits a KatPay permanent-account payment. The account number is the routing key, while the
+   * provider reference is the idempotency key. The whole insert + balance update is one transaction,
+   * so a retry cannot credit the same deposit twice.
+   */
+  private async creditVirtualAccountPayment(payment: ReturnType<typeof extractVirtualAccountPayment>) {
+    if (!payment) return { kind: 'ignored' as const, reason: 'unsupported_event' };
+    if (process.env.KATPAY_STATIC_WEBHOOK_CREDIT === 'off') return { kind: 'ignored' as const, reason: 'disabled' };
+    const configuredMerchant = process.env.KATPAY_MERCHANT_ID?.trim();
+    if (configuredMerchant && payment.merchantId !== configuredMerchant) {
+      this.logger.warn('KATPAY_WEBHOOK ignored a payment for another merchant.');
+      return { kind: 'ignored' as const, reason: 'merchant_mismatch' };
+    }
+    if (payment.currency !== 'NGN') return { kind: 'ignored' as const, reason: 'unsupported_currency' };
+    if (!(String(payment.status) === '1' || String(payment.status).toLowerCase() === 'success' || String(payment.status).toLowerCase() === 'completed')) {
+      return { kind: 'ignored' as const, reason: 'payment_not_successful' };
+    }
+    const amountKobo = Math.round(Number(payment.amountNaira) * 100);
+    if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
+      this.logger.error('KATPAY_WEBHOOK payment had an invalid net amount.');
+      return { kind: 'ignored' as const, reason: 'invalid_amount' };
+    }
+
+    const wallets = await this.db.wallet.findMany({ select: { id: true, katpayAccounts: true } });
+    const accountNumber = normalizeAccountNumber(payment.accountNumber);
+    const wallet = wallets.find(candidate => accountRows(candidate.katpayAccounts).some(account => {
+      const row = account as KatpayAccount & { accountNumber?: string };
+      return normalizeAccountNumber(row.account_number || row.accountNumber) === accountNumber;
+    }));
+    if (!wallet) {
+      this.logger.warn('KATPAY_WEBHOOK matched no wallet for account ' + accountNumber + '.');
+      return { kind: 'ignored' as const, reason: 'account_not_found' };
+    }
+
+    const reference = 'KCB-VA-' + payment.providerReference.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 180);
+    const details = {
+      source: 'katpay_virtual_account_webhook', eventType: payment.eventType,
+      accountNumber, merchantId: payment.merchantId || null, providerReference: payment.providerReference,
+      currency: payment.currency, grossAmountNaira: payment.grossAmountNaira,
+      feeAmountNaira: payment.feeAmountNaira, netAmountNaira: payment.netAmountNaira ?? payment.amountNaira,
+    } as Prisma.InputJsonValue;
+    try {
+      const inserted = await this.db.$transaction(async tx => {
+        const existing = await tx.walletTransaction.findUnique({ where: { providerReference: payment.providerReference } });
+        if (existing) return false;
+        await tx.walletTransaction.create({ data: {
+          walletId: wallet.id, kind: 'FUNDING', status: 'COMPLETED', amountKobo,
+          reference, providerReference: payment.providerReference,
+          description: 'KatPay permanent account funding', details,
+        } });
+        await tx.wallet.update({ where: { id: wallet.id }, data: { balanceKobo: { increment: amountKobo } } });
+        return true;
+      });
+      if (!inserted) return { kind: 'duplicate' as const };
+    } catch (error) {
+      // Two KatPay retries can arrive at the same time. The unique provider reference makes the
+      // second transaction fail safely; after checking the row we can acknowledge it as a duplicate.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const existing = await this.db.walletTransaction.findUnique({ where: { providerReference: payment.providerReference } });
+        if (existing) return { kind: 'duplicate' as const };
+      }
+      throw error;
+    }
+    this.logger.log('KATPAY_WEBHOOK credited ' + amountKobo + ' kobo to wallet ' + wallet.id + '.');
+    return { kind: 'credited' as const };
+  }
+
   /** Background safety net: settles or fails pending checkouts even if the webhook never arrives. */
   async reconcilePendingFunding() {
     if (this.reconciling || !this.katpay.configured) return;
     this.reconciling = true;
     try {
       const entries = await this.db.walletTransaction.findMany({
-        where: { kind: 'FUNDING', status: 'PENDING', createdAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } },
+        where: { kind: 'FUNDING', status: { in: ['PENDING', 'PROCESSING', 'REVIEW'] }, createdAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } },
         orderBy: { createdAt: 'asc' }, take: 50,
       });
       for (const entry of entries) {

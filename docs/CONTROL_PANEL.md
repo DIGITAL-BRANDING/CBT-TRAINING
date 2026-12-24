@@ -15,4 +15,4 @@ Drafts and previews are local to the browser. The panel does not publish configu
 
 Question imports use the existing API and support CSV and XLSX validation and saving. See [Import format](IMPORT_FORMAT.md).
 
-The PIN price fields are display prices only. K-Tech checkout, wallet funding, VTU transactions and automatic result retrieval are not connected. Provider documentation and a payment integration are still needed for those operations.
+The PIN price fields on the Board are display/content fields. Live K-Tech services, VTU and result-token orders are handled by the API service and charged through the student wallet. Wallet funding and payouts use KatPay on the API; keep provider keys out of the Cloudflare frontend. Use the AdminJS **Operational reports** page for money and service reconciliation rather than editing transactions in the Board.

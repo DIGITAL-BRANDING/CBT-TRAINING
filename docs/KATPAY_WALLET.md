@@ -11,6 +11,8 @@ KATPAY_API_KEY=...
 KATPAY_SECRET_KEY=...
 KATPAY_MERCHANT_ID=...
 KATPAY_CALLBACK_URL=https://YOUR-RAILWAY-API/v1/wallet/katpay/callback
+# Optional emergency switch. Leave unset (enabled) in normal operation.
+KATPAY_STATIC_WEBHOOK_CREDIT=on
 ```
 
 Then deploy the migration with the API's existing `npm run prisma:deploy` step. If migrations are run manually, run it from `apps/api` against the production database.
@@ -23,7 +25,11 @@ Then deploy the migration with the API's existing `npm run prisma:deploy` step. 
 - `POST /v1/wallet/transfers` reserves the student's balance and asks KatPay to send an outbound payout. `POST /v1/wallet/transfers/:reference/refresh` checks the payout status and returns funds for a confirmed failure.
 - K-Tech airtime, data and result-token orders are charged to the student's wallet using the supplier's returned price. JAMB orders require per-service prices in the API variable `KTECH_JAMB_PRICES`, as the partner material available for this integration does not expose JAMB pricing. Example format: `{"original_result":1000}` with the actual service key and price agreed with K-Tech.
 
-KatPay's permanent account numbers are displayed in the wallet. Their documentation describes a `virtual_account.payment_received` callback but does not show an account-transaction polling endpoint. The callback route here only acknowledges delivery; it does not credit the wallet. Permanent-account deposits therefore need a KatPay transaction lookup or a future callback processing route before they can be credited automatically. The wallet's **Fund wallet** flow uses the documented transfer-payment verification endpoint for automatic crediting.
+KatPay's permanent account numbers are displayed in the wallet. The documented `virtual_account.payment_received` callback is matched to the account number stored on a student's wallet, checks the configured merchant and successful NGN status, and credits the documented `fees.net_amount` (the amount that reached the merchant) in an idempotent database transaction. A repeated delivery with the same provider transaction ID is acknowledged without a second credit. Set `KATPAY_STATIC_WEBHOOK_CREDIT=off` only as an emergency stop.
+
+The dynamic **Fund wallet** flow uses the authenticated transfer-payment verification endpoint. A webhook or the student's Verify button can trigger it, and a background reconciliation job retries pending, processing and review entries every minute for 24 hours. The status guard credits each funding reference at most once.
+
+The callback endpoint matches the account, provider reference, amount and merchant before changing a balance. KatPay's documented static-account payload does not provide a transaction lookup endpoint, so a missing or unmatched account is acknowledged and logged for operator review rather than credited to an arbitrary wallet.
 
 ## Deployment
 
