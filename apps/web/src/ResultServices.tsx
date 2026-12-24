@@ -32,13 +32,13 @@ export function ServicesPanel() {
   const tokens = tokenBoards.filter(board => services.showTokens && services.tokens[board].visible);
   if (!tokens.length && !services.showChecking && !services.showJamb && !services.showVtu) return null;
   return <section className="page-section services-panel">
-    <div className="section-heading"><div><h2>Result services</h2><p>Find tokens and result checking for your exam board.</p></div>
+    <div className="section-heading"><div><h2>Student services in one place</h2><p>Buy exam tokens, check results, request JAMB services and access VTU essentials from one trusted workspace.</p></div>
       <a className="text-button" href="#/services">All services <Icon name="arrow" size={16}/></a></div>
     <div className="service-link-grid">
-      {!!tokens.length && <ServiceLink title="Buy exam PINs" description="Browse result checking PINs" icon="clipboard" href="#/pins"/>}
+      {!!tokens.length && <ServiceLink title="Buy exam PINs" description="Genuine WAEC, NECO, NABTEB & NBAIS tokens" icon="clipboard" href="#/pins"/>}
       {services.showChecking && <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>}
-      {services.showJamb && <ServiceLink title="JAMB services" description="Candidate service options" icon="briefcase" href="#/services/jamb"/>}
-      {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and electricity" icon="layers" href="#/vtu"/>}
+      {services.showJamb && <ServiceLink title="JAMB services" description="Results, admissions and candidate support" icon="briefcase" href="#/services/jamb"/>}
+      {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and everyday essentials" icon="layers" href="#/vtu"/>}
     </div>
   </section>;
 }
@@ -62,7 +62,7 @@ export function ResultServicesPage({ parts, auth, onAuth }: { parts: string[]; a
   }
   if (kind === 'jamb') return <div className="content-page services-page">
     <a className="text-button service-back" href="#/services">← All result services</a>
-    <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>JAMB services</h1><p>Explore available candidate services.</p></div>
+    <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>JAMB services</h1><p>Results, admissions and candidate support services in one place.</p></div>
     <JambOrderForm auth={auth} onAuth={onAuth}/>
     <p className="notice">You can also use the official JAMB e-Facility to see options linked to your candidate profile. <a href={resultResources.JAMB.result} target="_blank" rel="noopener noreferrer">Open JAMB e-Facility</a></p>
   </div>;
@@ -73,11 +73,11 @@ export function ResultServicesPage({ parts, auth, onAuth }: { parts: string[]; a
     return <div className="content-page services-page">
       <a className="text-button service-back" href={token ? '#/services' : checkPath()}>← {token ? 'All result services' : 'Choose another board'}</a>
       <div className="page-title"><span className="eyebrow">RESULT SERVICES</span><h1>{selected} {token ? 'result token' : 'result checking'}</h1>
-        <p>{token ? 'View the official options for obtaining a result checking token.' : 'Continue to the exam board’s official result service.'}</p></div>
+        <p>{token ? 'Get a genuine result checking token and continue with confidence.' : 'Continue to the exam board’s official result service.'}</p></div>
       <section className="panel service-detail">
         <span className="service-link-icon"><BoardLogo board={selected}/></span>
         <h2>{token ? 'Token availability' : 'Official result portal'}</h2>
-        <p>{token ? 'View the current K-Tech price and stock, then purchase tokens directly.' : 'Use the official portal to check your result. Have the details requested by your exam board ready.'}</p>
+        <p>{token ? 'View the current price and stock, then purchase your token securely through Kindness One.' : 'Use the official portal to check your result. Have the details requested by your exam board ready.'}</p>
         {token && isTokenBoard(selected) && <ResultTokenPurchasePanel board={selected} auth={auth} onAuth={onAuth}/>}
         {!token && services.checkBoards[selected] && <p className="notice">This board currently offers official result checking through its portal.</p>}
         <CheckerSample board={selected}/>
@@ -88,19 +88,19 @@ export function ResultServicesPage({ parts, auth, onAuth }: { parts: string[]; a
   }
   if (kind === 'check' && !board) return <div className="content-page services-page">
     <a className="text-button service-back" href="#/services">← All result services</a>
-    <div className="page-title"><span className="eyebrow">RESULT SERVICES</span><h1>Result checking</h1><p>Choose your exam board to continue.</p></div>
+    <div className="page-title"><span className="eyebrow">RESULT SERVICES</span><h1>Check your result</h1><p>Select an exam board and continue to the right result-checking option.</p></div>
     <div className="service-link-grid">{checks.map(item => <ServiceLink key={item} title={item + ' results'} description="Open result checking options" icon="search" board={item} href={checkPath(item)}/>)}</div>
     <section className="panel sample-gallery"><h2>Sample result checker cards</h2><p>Examples to help you recognise a result checker card.</p>
       <div className="sample-grid">{checks.map(item => <CheckerSample key={item} board={item}/>)}</div>
     </section>
   </div>;
   return <div className="content-page services-page">
-    <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>Result services</h1><p>Choose a token or result checking service.</p></div>
+    <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>All student services</h1><p>Exam tokens, result checking, JAMB support and VTU essentials — all in one place.</p></div>
     <div className="service-link-grid">
       {tokens.map(item => <ServiceLink key={item} title={item + ' result token'} description={displayNaira(services.tokens[item].displayPrice) || 'Token information'} icon="clipboard" board={item} href={tokenPath(item)}/>)}
       {services.showChecking && <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>}
-      {services.showJamb && <ServiceLink title="JAMB services" description="Candidate service options" icon="briefcase" href="#/services/jamb"/>}
-      {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and electricity" icon="layers" href="#/vtu"/>}
+      {services.showJamb && <ServiceLink title="JAMB services" description="Results, admissions and candidate support" icon="briefcase" href="#/services/jamb"/>}
+      {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and everyday essentials" icon="layers" href="#/vtu"/>}
     </div>
   </div>;
 }
