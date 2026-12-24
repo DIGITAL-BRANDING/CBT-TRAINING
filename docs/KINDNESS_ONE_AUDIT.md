@@ -44,6 +44,7 @@ The first approved milestone is now implemented as a compatibility migration:
 
 - JAMB, WAEC and NECO catalogue records with subject grouping/study tracks.
 - Published question bank with correct answers withheld from normal browsing.
+- Question-bank and practice filters can list available years; practice sessions can be restricted to a selected past-question year.
 - CSV/XLSX validation, dry-run import, strict mode, idempotent fingerprints and editor publishing.
 - Randomized session question sets frozen in `SessionQuestion.snapshot`.
 - Practice feedback and exam-mode result review.

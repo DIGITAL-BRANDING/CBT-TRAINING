@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Auth } from '../common/auth.decorators';
 import { AuthWithPermissions, PERMISSIONS } from '../common/permissions';
-import { CheckAnswerDto, QueryQuestionsDto, SetStatusDto } from './questions.dto';
+import { CheckAnswerDto, QueryQuestionYearsDto, QueryQuestionsDto, SetStatusDto } from './questions.dto';
 import { QuestionsService } from './questions.service';
 
 @ApiTags('questions')
@@ -14,6 +14,11 @@ export class QuestionsController {
   @Get('questions') @Auth()
   list(@Query() q: QueryQuestionsDto) {
     return this.svc.list(q);
+  }
+
+  @Get('questions/years') @Auth()
+  years(@Query() q: QueryQuestionYearsDto) {
+    return this.svc.years(q);
   }
 
   @Post('questions/:id/check') @Auth()

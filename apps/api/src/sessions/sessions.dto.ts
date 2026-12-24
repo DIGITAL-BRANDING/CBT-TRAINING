@@ -15,6 +15,9 @@ export class StartSessionDto {
 
   @IsEnum(SessionMode) mode: SessionMode;
 
+  /** Optional past-question year. Practice sessions can be restricted to one year. */
+  @IsOptional() @IsInt() @Min(1978) @Max(2100) year?: number;
+
   /** Questions per subject (the exam's fixed counts, such as JAMB English = 60, still apply). */
   @IsOptional() @IsInt() @Min(1) @Max(100) perSubject?: number;
 

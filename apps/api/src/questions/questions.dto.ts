@@ -19,6 +19,12 @@ export class QueryQuestionsDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number = 20;
 }
 
+export class QueryQuestionYearsDto {
+  @IsOptional() @IsString() exam?: string;
+  @IsOptional() @IsString() subject?: string;
+  @IsOptional() @IsIn(STUDY_AREAS) area?: StudyArea;
+}
+
 export class CheckAnswerDto {
   @Matches(/^[A-E]$/) label: string;
 }

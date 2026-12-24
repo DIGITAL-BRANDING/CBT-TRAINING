@@ -10,6 +10,7 @@ import { usePortalContent } from './PortalProvider';
 import { portalExams, type PortalExam } from './portal-content';
 
 export const navigate = (route: string) => { window.location.hash = '/' + route; };
+const fallbackQuestionYears = Array.from({ length: new Date().getFullYear() - 1977 }, (_, index) => new Date().getFullYear() - index);
 export const examDetails: Record<string, { title: string; subtitle: string; tone: string; icon: string }> = {
   JAMB: { title: 'JAMB', subtitle: 'University entrance', tone: 'violet', icon: 'target' },
   WAEC: { title: 'WAEC', subtitle: 'Senior school certificate', tone: 'mint', icon: 'book' },
@@ -136,15 +137,25 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   const initialSubjects = () => [...new Set([...(selectedExam === 'JAMB' ? ['ENG'] : []), ...(preset?.subject ? [preset.subject] : [])])];
   const [area, setArea] = useState<StudyArea | ''>(() => preset?.area ?? readStudyArea(selectedExam));
   const [subjects, setSubjects] = useState<string[]>(initialSubjects);
+  const [year, setYear] = useState<number | ''>('');
+  const [yearOptions, setYearOptions] = useState<number[]>(fallbackQuestionYears);
   const [mode, setMode] = useState<Mode>('PRACTICE');
   const [count, setCount] = useState(5);
   const [minutes, setMinutes] = useState(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    setSubjects(initialSubjects()); setArea(preset?.area ?? readStudyArea(selectedExam)); setError('');
+    setSubjects(initialSubjects()); setArea(preset?.area ?? readStudyArea(selectedExam)); setYear(''); setError('');
     if (preset?.area && hasStudyAreas(selectedExam)) rememberStudyArea(selectedExam, preset.area);
   }, [selectedExam, preset]);
+  useEffect(() => {
+    if (!auth) { setYearOptions(fallbackQuestionYears); return; }
+    let live = true;
+    api<{ years: number[] }>('/questions/years?exam=' + encodeURIComponent(selectedExam), { token: auth.token })
+      .then(data => { if (live) setYearOptions(data.years?.length ? data.years : fallbackQuestionYears); })
+      .catch(() => { if (live) setYearOptions(fallbackQuestionYears); });
+    return () => { live = false; };
+  }, [auth, selectedExam]);
   const visible = body ? (hasStudyAreas(selectedExam) ? subjectsForArea(body.subjects, area) : body.subjects) : [];
   function changeArea(next: StudyArea) {
     setArea(next); rememberStudyArea(selectedExam, next); setError('');
@@ -156,14 +167,15 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
     setSubjects(old => old.includes(code) ? old.filter(s => s !== code) : old.length < (selectedExam === 'JAMB' ? 4 : 9) ? [...old, code] : old);
   }
   const valid = !!body && subjects.every(code => visible.some(s => s.code === code && s.questionCount !== 0)) &&
-    (selectedExam === 'JAMB' ? subjects.length === 4 && subjects.includes('ENG') : subjects.length >= 1 && subjects.length <= 9);
+    (selectedExam === 'JAMB' ? subjects.length === 4 && subjects.includes('ENG') : subjects.length >= 1 && subjects.length <= 9) &&
+    (mode !== 'PRACTICE' || year !== '');
   async function start() {
     if (!auth) { onAuth(); return; }
     if (!valid) return;
     setBusy(true); setError('');
     try {
       const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: {
-        exam: selectedExam, subjects, mode, ...(mode === 'PRACTICE' ? { perSubject: count, durationMinutes: minutes } : {})
+        exam: selectedExam, subjects, mode, ...(mode === 'PRACTICE' ? { perSubject: count, durationMinutes: minutes, year } : {})
       } });
       await saveSession(auth.user.id, session);
       navigate('session/' + session.sessionId);
@@ -198,7 +210,8 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
       <div className="mode-grid">{(['PRACTICE', 'EXAM'] as Mode[]).map(m => <button key={m} className={'mode-card ' + (mode === m ? 'chosen' : '')} onClick={() => setMode(m)}>
         <Icon name={m === 'PRACTICE' ? 'book' : 'clipboard'}/><span><strong>{m === 'PRACTICE' ? 'Practice mode' : 'Exam mode'}</strong><small>{m === 'PRACTICE' ? 'See feedback as you answer.' : 'Review answers after submitting.'}</small></span>
       </button>)}</div>
-      {mode === 'PRACTICE' && <div className="field-row"><label>Questions per subject<select value={count} onChange={e => setCount(Number(e.target.value))}>{[5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>
+      {mode === 'PRACTICE' && <div className="field-row"><label>Question year<select value={year} onChange={e => setYear(e.target.value ? Number(e.target.value) : '')}><option value="">Choose a year</option>{yearOptions.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
+        <label>Questions per subject<select value={count} onChange={e => setCount(Number(e.target.value))}>{[5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>
         <label>Time limit<select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[10, 20, 30, 60].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label></div>}
       {mode === 'EXAM' && <p className="notice">Exam mode uses the board’s configured question counts and duration. Available questions may be fewer.</p>}
       {error && <p className="error" role="alert">{error}</p>}
@@ -212,6 +225,8 @@ export function BankPage({ catalog, auth, onAuth }: { catalog: ExamBody[]; auth:
   const [exam, setExam] = useState('JAMB');
   const [area, setArea] = useState<StudyArea | ''>('');
   const [subject, setSubject] = useState('');
+  const [year, setYear] = useState<number | ''>('');
+  const [yearOptions, setYearOptions] = useState<number[]>(fallbackQuestionYears);
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<BankQuestion[]>([]);
   const [total, setTotal] = useState(0);
@@ -223,22 +238,31 @@ export function BankPage({ catalog, auth, onAuth }: { catalog: ExamBody[]; auth:
   const ready = !hasStudyAreas(exam) || !!area;
   const available = body ? (hasStudyAreas(exam) ? subjectsForArea(body.subjects, area) : body.subjects) : [];
   function changeExam(next: string) {
-    setExam(next); setArea(readStudyArea(next)); setSubject(''); setPage(1);
+    setExam(next); setArea(readStudyArea(next)); setSubject(''); setYear(''); setPage(1);
   }
   function changeArea(next: StudyArea) {
-    setArea(next); rememberStudyArea(exam, next); setSubject(''); setPage(1);
+    setArea(next); rememberStudyArea(exam, next); setSubject(''); setYear(''); setPage(1);
   }
+  useEffect(() => {
+    if (!auth || !ready) { setYearOptions(fallbackQuestionYears); return; }
+    let live = true;
+    const params = new URLSearchParams({ exam, ...(subject ? { subject } : {}), ...(hasStudyAreas(exam) && area && area !== 'ALL' ? { area } : {}) });
+    api<{ years: number[] }>('/questions/years?' + params, { token: auth.token })
+      .then(data => { if (live) setYearOptions(data.years?.length ? data.years : fallbackQuestionYears); })
+      .catch(() => { if (live) setYearOptions(fallbackQuestionYears); });
+    return () => { live = false; };
+  }, [auth, exam, area, subject, ready]);
   useEffect(() => {
     if (!auth || !ready) { setItems([]); setTotal(0); setLoading(false); setError(''); return; }
     let live = true;
     setLoading(true); setError(''); setItems([]); setFeedback({}); setChoices({});
-    const query = new URLSearchParams({ exam, page: String(page), limit: '10', ...(subject ? { subject } : {}),
+    const query = new URLSearchParams({ exam, page: String(page), limit: '10', ...(subject ? { subject } : {}), ...(year ? { year: String(year) } : {}),
       ...(hasStudyAreas(exam) && area && area !== 'ALL' ? { area } : {}) });
     api<{ items: BankQuestion[]; total: number }>('/questions?' + query, { token: auth.token })
       .then(data => { if (live) { setItems(data.items); setTotal(data.total); } })
       .catch(e => { if (live) setError(messageOf(e)); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [auth, exam, area, subject, page, ready]);
+  }, [auth, exam, area, subject, year, page, ready]);
   async function check(id: string) {
     try {
       const result = await api<Omit<Feedback, 'questionId'>>('/questions/' + id + '/check', { token: auth?.token, method: 'POST', body: { label: choices[id] } });
@@ -249,12 +273,13 @@ export function BankPage({ catalog, auth, onAuth }: { catalog: ExamBody[]; auth:
     {!auth ? <div className="panel"><Empty icon="book" title="Sign in to explore" text="Your account gives you access to the question bank." action={<button className="button primary" onClick={onAuth}>Sign in <Icon name="arrow" size={16}/></button>}/></div> : <>
       <div className="panel bank-filters">
         <div className="filter-bar"><label>Exam board<select value={exam} onChange={e => changeExam(e.target.value)}>{Object.keys(examDetails).map(c => <option key={c}>{c}</option>)}</select></label>
-          <label>Subject<select value={subject} disabled={!ready} onChange={e => { setSubject(e.target.value); setPage(1); }}><option value="">{hasStudyAreas(exam) ? 'All subjects in area' : 'All subjects'}</option>{available.map(s => <option key={s.id} value={s.code}>{s.name}</option>)}</select></label></div>
+          <label>Subject<select value={subject} disabled={!ready} onChange={e => { setSubject(e.target.value); setYear(''); setPage(1); }}><option value="">{hasStudyAreas(exam) ? 'All subjects in area' : 'All subjects'}</option>{available.map(s => <option key={s.id} value={s.code}>{s.name}</option>)}</select></label>
+          <label>Year<select value={year} disabled={!ready} onChange={e => { setYear(e.target.value ? Number(e.target.value) : ''); setPage(1); }}><option value="">All years</option>{yearOptions.map(option => <option key={option} value={option}>{option}</option>)}</select></label></div>
         {hasStudyAreas(exam) && body && <StudyAreaPicker area={area} subjects={body.subjects} onChange={changeArea}/>}
       </div>
       {loading && <p className="notice">Loading questions…</p>}{error && <p className="error" role="alert">{error}</p>}
       {ready && !loading && !error && !items.length && <div className="panel"><Empty title="No questions found" text="Try a different subject or check back when questions are published."/></div>}
-      <div className="question-stack">{items.map((q, i) => <article className="panel question-panel" key={q.id}><div className="question-meta"><span>{q.subject.name}{q.isStarter ? ' · Starter practice' : ''}</span><span>Question {(page - 1) * 10 + i + 1}</span></div><h2>{q.stem}</h2>
+      <div className="question-stack">{items.map((q, i) => <article className="panel question-panel" key={q.id}><div className="question-meta"><span>{q.subject.name}{q.year ? ' · ' + q.year : ''}{q.isStarter ? ' · Starter practice' : ''}</span><span>Question {(page - 1) * 10 + i + 1}</span></div><h2>{q.stem}</h2>
         {q.imageUrl && <img className="question-image" src={q.imageUrl} alt="Question illustration"/>}
         <div className="options">{q.options.map(o => <button key={o.label} className={'option ' + (choices[q.id] === o.label ? 'chosen' : '')} onClick={() => { setChoices(old => ({ ...old, [q.id]: o.label })); setFeedback(old => { const copy = { ...old }; delete copy[q.id]; return copy; }); }}><b>{o.label}</b>{o.text}</button>)}</div>
         <button className="button secondary" disabled={!choices[q.id]} onClick={() => check(q.id)}>Check answer</button>

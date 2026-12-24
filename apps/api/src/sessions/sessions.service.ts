@@ -49,7 +49,7 @@ export class SessionsService {
         ? dto.perSubject
         : rule.perSubject?.[subject.code] ?? dto.perSubject ?? rule.defaultPerSubject;
       const pool = await this.prisma.question.findMany({
-        where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED },
+        where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED, ...(dto.year ? { year: dto.year } : {}) },
         select: { id: true },
       });
       if (!pool.length) throw new UnprocessableEntityException(`No published questions yet for ${subject.name}`);

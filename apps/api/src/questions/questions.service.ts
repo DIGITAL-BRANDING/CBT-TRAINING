@@ -1,12 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, QuestionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { QueryQuestionsDto } from './questions.dto';
+import { QueryQuestionYearsDto, QueryQuestionsDto } from './questions.dto';
 import { STARTER_SOURCE } from '../common/starter-source';
 
 @Injectable()
 export class QuestionsService {
   constructor(private prisma: PrismaService) {}
+
+  private subjectWhere(q: { exam?: string; subject?: string; area?: QueryQuestionsDto['area'] }) {
+    return {
+      ...(q.subject ? { code: q.subject.toUpperCase() } : {}),
+      ...(q.exam ? { examBody: { code: q.exam.toUpperCase() } } : {}),
+      ...(q.area ? { OR: [
+        { tracks: { has: 'GENERAL' } },
+        q.area === 'OTHER' ? { tracks: { isEmpty: true } } : { tracks: { has: q.area } },
+      ] } : {}),
+    };
+  }
 
   /** Past-question browsing. Correct answers are never included; use check() after the student answers. */
   async list(q: QueryQuestionsDto) {
@@ -17,14 +28,7 @@ export class QuestionsService {
       ...(q.year ? { year: q.year } : {}),
       ...(q.topicId ? { topicId: q.topicId } : {}),
       ...(q.difficulty ? { difficulty: q.difficulty } : {}),
-      subject: {
-        ...(q.subject ? { code: q.subject.toUpperCase() } : {}),
-        ...(q.exam ? { examBody: { code: q.exam.toUpperCase() } } : {}),
-        ...(q.area ? { OR: [
-          { tracks: { has: 'GENERAL' } },
-          q.area === 'OTHER' ? { tracks: { isEmpty: true } } : { tracks: { has: q.area } },
-        ] } : {}),
-      },
+      subject: this.subjectWhere(q),
     };
     const [total, items] = await this.prisma.$transaction([
       this.prisma.question.count({ where }),
@@ -42,6 +46,14 @@ export class QuestionsService {
       }),
     ]);
     return { items: items.map(({ source, ...item }) => ({ ...item, ...(source === STARTER_SOURCE ? { isStarter: true } : {}) })), page, limit, total };
+  }
+
+  async years(q: QueryQuestionYearsDto) {
+    const rows = await this.prisma.question.findMany({
+      where: { status: QuestionStatus.PUBLISHED, year: { not: null }, subject: this.subjectWhere(q) },
+      select: { year: true }, distinct: ['year'], orderBy: { year: 'desc' },
+    });
+    return { years: rows.map(row => row.year).filter((year): year is number => year !== null) };
   }
 
   async check(id: string, label: string) {
