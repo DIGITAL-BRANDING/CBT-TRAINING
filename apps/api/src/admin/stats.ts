@@ -49,7 +49,7 @@ export async function operationalReports(db: PrismaClient, role: Role) {
   const [
     students, sessions, submittedSessions, questions, books, news,
     walletBalance, funding, servicePayments, payouts, ledgerGroups, transactionGroups,
-    serviceOrders, staleFunding, recent,
+    serviceOrders, staleFunding, recent, ledgerAccountIds, ledgerTransactions, ledgerEntries,
   ] = await Promise.all([
     db.user.count({ where: { role: 'STUDENT' } }),
     db.examSession.count({ where: { startedAt: { gte: since } } }),
@@ -67,14 +67,26 @@ export async function operationalReports(db: PrismaClient, role: Role) {
     db.walletTransaction.count({ where: { kind: 'FUNDING', status: { in: ['PENDING', 'PROCESSING', 'REVIEW'] }, createdAt: { lt: staleBefore } } }),
     db.walletTransaction.findMany({ orderBy: { createdAt: 'desc' }, take: 12,
       select: { id: true, description: true, amountKobo: true, kind: true, status: true, reference: true, providerReference: true, createdAt: true } }),
+    db.ledgerAccount.findMany({ where: { walletId: { not: null } }, select: { id: true } }),
+    db.ledgerTransaction.count({ where: { status: 'POSTED' } }),
+    db.ledgerEntry.count(),
   ]);
   const ledger = Object.fromEntries(ledgerGroups.map(row => [row.kind, row._sum.amountKobo || 0]));
   const ledgerBalanceKobo = (ledger.FUNDING || 0) + (ledger.EARNING || 0) - (ledger.SERVICE_PURCHASE || 0) - (ledger.PAYOUT || 0);
   const walletBalanceKobo = walletBalance._sum.balanceKobo || 0;
+  const walletAccountIds = ledgerAccountIds.map(account => account.id);
+  const walletLedgerGroups = walletAccountIds.length
+    ? await db.ledgerEntry.groupBy({ by: ['side'], where: { accountId: { in: walletAccountIds } }, _sum: { amountKobo: true } })
+    : [];
+  const walletLedgerBalanceKobo = walletLedgerGroups.reduce((total, row) => total + (row.side === 'CREDIT' ? 1 : -1) * (row._sum.amountKobo || 0), 0);
   return {
     role, generatedAt: new Date().toISOString(), since: since.toISOString(),
     students, sessions, submittedSessions, questions, books, news,
     walletBalanceKobo, ledgerBalanceKobo, balanceDifferenceKobo: walletBalanceKobo - ledgerBalanceKobo,
+    walletLedgerBalanceKobo,
+    walletLedgerDifferenceKobo: walletBalanceKobo - walletLedgerBalanceKobo,
+    ledgerTransactions,
+    ledgerEntries,
     fundedKobo: funding._sum.amountKobo || 0,
     servicePaymentsKobo: servicePayments._sum.amountKobo || 0,
     payoutsKobo: payouts._sum.amountKobo || 0,

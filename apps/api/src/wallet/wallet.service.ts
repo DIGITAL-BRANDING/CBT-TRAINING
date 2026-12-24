@@ -6,6 +6,7 @@ import { AuthUser } from '../common/auth.decorators';
 import { FundWalletDto, WalletPayoutDto } from './wallet.dto';
 import { KatpayService } from './katpay.service';
 import { extractCandidates, extractVirtualAccountPayment } from './katpay-callback.util';
+import { postWalletMovement, reverseWalletMovement, walletLedgerBalance } from './ledger';
 
 type KatpayAccount = { account_number: string; account_name: string; bank_name: string; provider_reference?: string; status?: string };
 function dataOf(result: unknown) { return (result as { data?: Record<string, unknown> })?.data ?? {}; }
@@ -63,8 +64,10 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
   async overview(userId: string) {
     const wallet = await this.userWallet(userId);
     const transactions = await this.db.walletTransaction.findMany({ where: { walletId: wallet.id }, orderBy: { createdAt: 'desc' }, take: 30 });
+    const ledgerBalanceKobo = await walletLedgerBalance(this.db, wallet.id);
     return { balanceKobo: wallet.balanceKobo, balanceNaira: wallet.balanceKobo / 100,
       accounts: (wallet.katpayAccounts as unknown as KatpayAccount[] | null) || [], transactions,
+      ledgerBalanceKobo, ledgerBalanced: ledgerBalanceKobo === wallet.balanceKobo,
       katpayConfigured: this.katpay.configured };
   }
 
@@ -80,8 +83,10 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
       const wallet = await tx.wallet.upsert({ where: { userId }, create: { userId }, update: {} });
       const debited = await tx.wallet.updateMany({ where: { id: wallet.id, balanceKobo: { gte: amountKobo } }, data: { balanceKobo: { decrement: amountKobo } } });
       if (!debited.count) throw new ConflictException('Your wallet balance is too low for this service. Fund your wallet and try again.');
-      return tx.walletTransaction.create({ data: { walletId: wallet.id, kind: 'SERVICE_PURCHASE', amountKobo, reference,
+      const entry = await tx.walletTransaction.create({ data: { walletId: wallet.id, kind: 'SERVICE_PURCHASE', amountKobo, reference,
         description: 'K-Tech service order ' + orderId, status: 'PROCESSING', details: { orderId } } });
+      await postWalletMovement(tx, wallet.id, 'SERVICE_PURCHASE', amountKobo, reference, entry.description, entry.id);
+      return entry;
     });
   }
 
@@ -94,7 +99,10 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
         ...(providerDetails ? { details: providerDetails as Prisma.InputJsonValue } : {}) } });
       const refunded = await tx.walletTransaction.updateMany({ where: { id: entry.id, status: 'PROCESSING' }, data: { status: 'FAILED',
         ...(providerDetails ? { details: providerDetails as Prisma.InputJsonValue } : {}) } });
-      if (refunded.count) await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: entry.amountKobo } } });
+      if (refunded.count) {
+        await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: entry.amountKobo } } });
+        await reverseWalletMovement(tx, entry.reference, entry.description + ' (ledger reversal)');
+      }
       return tx.walletTransaction.findUnique({ where: { id: entry.id } });
     });
   }
@@ -134,7 +142,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
    * triggers it (the user's button, a webhook, the background job) never has to be trusted. Safe to call any
    * number of times: the status guard in updateMany means the wallet is credited at most once.
    */
-  async settleFunding(entry: Pick<WalletTransaction, 'id' | 'walletId' | 'reference' | 'status'>) {
+  async settleFunding(entry: Pick<WalletTransaction, 'id' | 'walletId' | 'reference' | 'status' | 'description'>) {
     if (!['PENDING', 'PROCESSING', 'REVIEW'].includes(entry.status)) {
       return this.db.walletTransaction.findUniqueOrThrow({ where: { id: entry.id } });
     }
@@ -147,7 +155,11 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
       return this.db.$transaction(async tx => {
         const changed = await tx.walletTransaction.updateMany({ where: { id: entry.id, status: { in: ['PENDING', 'PROCESSING', 'REVIEW'] } },
           data: { status: 'COMPLETED', amountKobo: Math.round(receivedNaira * 100), details: response as Prisma.InputJsonValue } });
-        if (changed.count) await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: Math.round(receivedNaira * 100) } } });
+        if (changed.count) {
+          const amountKobo = Math.round(receivedNaira * 100);
+          await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: amountKobo } } });
+          await postWalletMovement(tx, entry.walletId, 'FUNDING', amountKobo, entry.reference, entry.description, entry.id);
+        }
         return tx.walletTransaction.findUniqueOrThrow({ where: { id: entry.id } });
       });
     }
@@ -247,12 +259,13 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
       const inserted = await this.db.$transaction(async tx => {
         const existing = await tx.walletTransaction.findUnique({ where: { providerReference: payment.providerReference } });
         if (existing) return false;
-        await tx.walletTransaction.create({ data: {
+        const entry = await tx.walletTransaction.create({ data: {
           walletId: wallet.id, kind: 'FUNDING', status: 'COMPLETED', amountKobo,
           reference, providerReference: payment.providerReference,
           description: 'KatPay permanent account funding', details,
         } });
         await tx.wallet.update({ where: { id: wallet.id }, data: { balanceKobo: { increment: amountKobo } } });
+        await postWalletMovement(tx, wallet.id, 'FUNDING', amountKobo, reference, entry.description, entry.id);
         return true;
       });
       if (!inserted) return { kind: 'duplicate' as const };
@@ -296,9 +309,11 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     const entry = await this.db.$transaction(async tx => {
       const debited = await tx.wallet.updateMany({ where: { id: wallet.id, balanceKobo: { gte: dto.amountKobo } }, data: { balanceKobo: { decrement: dto.amountKobo } } });
       if (!debited.count) throw new ConflictException('Your wallet balance is too low for this transfer.');
-      return tx.walletTransaction.create({ data: { walletId: wallet.id, kind: 'PAYOUT', amountKobo: dto.amountKobo, reference,
+      const entry = await tx.walletTransaction.create({ data: { walletId: wallet.id, kind: 'PAYOUT', amountKobo: dto.amountKobo, reference,
         description: 'Bank transfer to ' + dto.accountNumber, status: 'PROCESSING', providerReference: reference,
         details: { bankCode: dto.bankCode, accountNumber: dto.accountNumber, accountName: dto.accountName } } });
+      await postWalletMovement(tx, wallet.id, 'PAYOUT', dto.amountKobo, reference, entry.description, entry.id);
+      return entry;
     });
     try {
       const response = await this.katpay.createPayout({ amount: dto.amountKobo / 100, bankCode: dto.bankCode,
@@ -332,7 +347,10 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     return this.db.$transaction(async tx => {
       const entry = await tx.walletTransaction.findUniqueOrThrow({ where: { id } });
       const updated = await tx.walletTransaction.updateMany({ where: { id, status: { in: ['PROCESSING', 'PENDING', 'REVIEW'] } }, data: { status: 'FAILED', details: response as Prisma.InputJsonValue } });
-      if (updated.count) await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: entry.amountKobo } } });
+      if (updated.count) {
+        await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: entry.amountKobo } } });
+        await reverseWalletMovement(tx, entry.reference, entry.description + ' (ledger reversal)');
+      }
       return tx.walletTransaction.findUniqueOrThrow({ where: { id } });
     });
   }

@@ -27,7 +27,11 @@ export default function ReportsPage() {
     <Grid>
       <Card label="Wallet funding" value={naira(data.fundedKobo)}/><Card label="Service payments" value={naira(data.servicePaymentsKobo)}/>
       <Card label="Completed payouts" value={naira(data.payoutsKobo)}/><Card label="Held in wallets" value={naira(data.walletBalanceKobo)}/>
-      <Card label="Wallet / ledger variance" value={naira(data.balanceDifferenceKobo)}/>
+      <Card label="Legacy movement variance" value={naira(data.balanceDifferenceKobo)}/>
+      <Card label="Wallet ledger projection" value={naira(data.walletLedgerBalanceKobo)}/>
+      <Card label="Wallet / ledger projection variance" value={naira(data.walletLedgerDifferenceKobo)}/>
+      <Card label="Posted ledger transactions" value={data.ledgerTransactions || 0}/>
+      <Card label="Ledger entries" value={data.ledgerEntries || 0}/>
       <Card label="Funding needing review" value={data.staleFunding}/>
     </Grid>
     <Box style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>

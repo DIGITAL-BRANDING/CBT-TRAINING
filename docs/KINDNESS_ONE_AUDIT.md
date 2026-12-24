@@ -9,7 +9,7 @@ This is an enhancement of the existing application, not a rebuild.
 | Layer | Current implementation |
 |---|---|
 | API | NestJS REST API under `/v1`, global validation and throttling, Swagger in non-production or when enabled |
-| Database | PostgreSQL/Supabase through Prisma; 23 current models, 16 enums and 8 committed migrations |
+| Database | PostgreSQL/Supabase through Prisma; 31 current models, 20 enums and 9 committed migrations |
 | Student client | React + TypeScript PWA, hash-based routes, Cloudflare Worker `/v1/*` proxy |
 | Offline | IndexedDB session snapshots and answer outbox; latest `clientUpdatedAt` wins on sync |
 | Authentication | Short-lived JWT access tokens, rotating hashed refresh sessions, email or Nigerian phone login, contact-verification records; roles currently `STUDENT`, `EDITOR`, `ADMIN` |
@@ -88,7 +88,9 @@ The CBT catalogue currently exposes JAMB, WAEC and NECO. NABTEB and NBAIS are pr
 
 ### Financial foundation
 
-- `Wallet.balanceKobo` is still the operational balance. `WalletTransaction` is a single transaction table, not a double-entry ledger with accounts, entries and reversals.
+- Phase 2's bounded ledger slice is now in place: `LedgerAccount`, `LedgerTransaction` and `LedgerEntry` use balanced double-entry postings, while `Wallet.balanceKobo` remains the compatibility projection.
+- New funding, earnings, service purchases and payouts post a ledger transaction in the same database transaction as the wallet movement. Failed holds create a reversal transaction instead of editing history.
+- Existing wallet balances are backfilled as auditable opening snapshots. AdminJS exposes the ledger read-only and the operational report shows wallet-to-ledger projection variance.
 - No first-class payment, refund, reversal or reconciliation-run entities.
 - No external-provider settlement report or operator reconciliation queue beyond stale funding counts.
 - Provider authenticity hardening is not represented as a separate, auditable webhook event record.
@@ -179,10 +181,10 @@ All financial and provider entities must use UUIDs, integer minor units, unique 
 
 ### Phase 2 — Financial foundation
 
-- Introduce double-entry ledger tables and posting helpers.
-- Make wallet balance a projection maintained in the same transaction as ledger entries.
-- Model payment attempts, refunds, reversals and reconciliation items.
-- Backfill and reconcile existing wallet transactions before switching new flows.
+- Introduce double-entry ledger tables and posting helpers. **Completed as the bounded ledger slice in migration `20261223120000_financial_ledger_slice`.**
+- Make wallet balance a projection maintained in the same transaction as ledger entries. **Completed for funding, earnings, service purchases and payouts.**
+- Model payment attempts, refunds, reversals and reconciliation items. **Reversals and reporting are in place; first-class payment/reconciliation entities remain the next finance increment.**
+- Backfill and reconcile existing wallet transactions before switching new flows. **Existing balances are opening snapshots; old transaction history is preserved and new movements are ledger-posted.**
 
 ### Phase 3 — Provider and commerce engine
 
@@ -215,12 +217,11 @@ All financial and provider entities must use UUIDs, integer minor units, unique 
 
 ## Immediate next milestone
 
-The next implementation should be **Phase 2: the first financial ledger slice**, not the entire KINDNESS ONE ecosystem. It should be approved as a bounded migration with:
+The first Phase 2 ledger slice is complete. The next implementation should extend finance carefully, not jump to the entire KINDNESS ONE ecosystem, with:
 
-- exact Prisma models and migration plan;
-- compatibility rules for current `WalletTransaction` references;
-- posting/reversal invariants;
-- test cases for duplicate credits, refunds and balance/ledger equality;
-- rollback and production data-backfill steps.
+- payment-attempt, provider-webhook-inbox and reconciliation-run entities;
+- immutable provider evidence and operator queues;
+- integration coverage for duplicate credits, refunds, reversals and balance/ledger equality;
+- a production reconciliation report before any agent or commerce migration.
 
 This keeps the existing CBT, K-Tech and KatPay functionality intact while creating the foundation required for agents, centres and a larger commerce catalogue.

@@ -172,6 +172,19 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
 
     resource('Wallet', 'Money (view only)', isAdmin, { listProperties: ['user', 'balanceKobo', 'updatedAt'], properties: money('balanceKobo') }),
     resource('WalletTransaction', 'Money (view only)', isAdmin, { listProperties: ['wallet', 'description', 'reference', 'providerReference', 'kind', 'status', 'amountKobo', 'createdAt'], properties: money('amountKobo'), sort: { sortBy: 'createdAt', direction: 'desc' } }),
+    resource('LedgerAccount', 'Money (view only)', isAdmin, {
+      listProperties: ['code', 'name', 'type', 'wallet', 'createdAt'],
+      sort: { sortBy: 'createdAt', direction: 'desc' },
+    }),
+    resource('LedgerTransaction', 'Money (view only)', isAdmin, {
+      listProperties: ['reference', 'description', 'status', 'walletTransaction', 'createdAt'],
+      sort: { sortBy: 'createdAt', direction: 'desc' },
+    }),
+    resource('LedgerEntry', 'Money (view only)', isAdmin, {
+      listProperties: ['transaction', 'account', 'side', 'amountKobo', 'createdAt'],
+      properties: money('amountKobo'),
+      sort: { sortBy: 'createdAt', direction: 'desc' },
+    }),
     resource('BookPurchase', 'Money (view only)', isAdmin, { properties: money('paidKobo') }),
   ];
 }

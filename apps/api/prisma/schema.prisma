@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
@@ -46,26 +46,26 @@ enum StudyTrack {
 }
 
 model User {
-  id           String        @id @default(uuid())
-  name         String
-  email        String?       @unique
-  phone        String?       @unique
-  emailVerifiedAt DateTime?
-  phoneVerifiedAt DateTime?
-  passwordHash String
-  role         Role          @default(STUDENT)
-  createdAt    DateTime      @default(now())
-  sessions     ExamSession[]
-  imports      ImportBatch[]
-  serviceOrders ServiceOrder[]
-  wallet        Wallet?
-  assistRequests AssistRequest[]
-  teacherProfile TeacherProfile?
-  lessonRequests LessonRequest[]
-  bookPurchases  BookPurchase[]
-  refreshSessions RefreshSession[]
+  id                   String                @id @default(uuid())
+  name                 String
+  email                String?               @unique
+  phone                String?               @unique
+  emailVerifiedAt      DateTime?
+  phoneVerifiedAt      DateTime?
+  passwordHash         String
+  role                 Role                  @default(STUDENT)
+  createdAt            DateTime              @default(now())
+  sessions             ExamSession[]
+  imports              ImportBatch[]
+  serviceOrders        ServiceOrder[]
+  wallet               Wallet?
+  assistRequests       AssistRequest[]
+  teacherProfile       TeacherProfile?
+  lessonRequests       LessonRequest[]
+  bookPurchases        BookPurchase[]
+  refreshSessions      RefreshSession[]
   contactVerifications ContactVerification[]
-  auditEvents    AuditEvent[]
+  auditEvents          AuditEvent[]
 }
 
 model Permission {
@@ -107,15 +107,15 @@ enum VerificationChannel {
 }
 
 model ContactVerification {
-  id          String             @id @default(uuid())
+  id          String              @id @default(uuid())
   userId      String
   channel     VerificationChannel
   destination String
-  tokenHash   String             @unique
+  tokenHash   String              @unique
   expiresAt   DateTime
   verifiedAt  DateTime?
-  createdAt   DateTime           @default(now())
-  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime            @default(now())
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, channel, verifiedAt])
   @@index([expiresAt])
@@ -153,6 +153,24 @@ enum WalletTransactionStatus {
   REVIEW
 }
 
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  INCOME
+  EXPENSE
+  EQUITY
+}
+
+enum LedgerEntrySide {
+  DEBIT
+  CREDIT
+}
+
+enum LedgerTransactionStatus {
+  POSTED
+  REVERSED
+}
+
 model Wallet {
   id             String              @id @default(uuid())
   userId         String              @unique
@@ -162,24 +180,69 @@ model Wallet {
   updatedAt      DateTime            @updatedAt
   user           User                @relation(fields: [userId], references: [id])
   transactions   WalletTransaction[]
+  ledgerAccount  LedgerAccount?
 }
 
 model WalletTransaction {
-  id                String                 @id @default(uuid())
+  id                String                  @id @default(uuid())
   walletId          String
   kind              WalletTransactionKind
   status            WalletTransactionStatus @default(PENDING)
   amountKobo        Int
-  reference         String                 @unique
-  providerReference String?                @unique
+  reference         String                  @unique
+  providerReference String?                 @unique
   description       String
   details           Json?
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
-  wallet            Wallet                 @relation(fields: [walletId], references: [id])
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  wallet            Wallet                  @relation(fields: [walletId], references: [id])
+  ledgerTransaction LedgerTransaction?
 
   @@index([walletId, createdAt])
   @@index([status, createdAt])
+}
+
+model LedgerAccount {
+  id        String            @id @default(uuid())
+  code      String            @unique
+  name      String
+  type      LedgerAccountType
+  walletId  String?           @unique
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  wallet    Wallet?           @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  entries   LedgerEntry[]
+
+  @@index([type])
+}
+
+model LedgerTransaction {
+  id                  String                  @id @default(uuid())
+  reference           String                  @unique
+  description         String
+  status              LedgerTransactionStatus @default(POSTED)
+  walletTransactionId String?                 @unique
+  metadata            Json?
+  createdAt           DateTime                @default(now())
+  walletTransaction   WalletTransaction?      @relation(fields: [walletTransactionId], references: [id], onDelete: SetNull)
+  entries             LedgerEntry[]
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+}
+
+model LedgerEntry {
+  id            String            @id @default(uuid())
+  transactionId String
+  accountId     String
+  side          LedgerEntrySide
+  amountKobo    Int
+  createdAt     DateTime          @default(now())
+  transaction   LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  account       LedgerAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([accountId, createdAt])
 }
 
 enum ServiceOrderKind {
@@ -228,14 +291,14 @@ model ExamBody {
 }
 
 model Subject {
-  id        String            @id @default(uuid())
-  examBodyId String
-  code      String            // ENG, MTH, PHY ...
-  name      String
-  tracks    StudyTrack[]      @default([])
-  examBody  ExamBody          @relation(fields: [examBodyId], references: [id])
-  topics    Topic[]
-  questions Question[]
+  id               String            @id @default(uuid())
+  examBodyId       String
+  code             String // ENG, MTH, PHY ...
+  name             String
+  tracks           StudyTrack[]      @default([])
+  examBody         ExamBody          @relation(fields: [examBodyId], references: [id])
+  topics           Topic[]
+  questions        Question[]
   sessionQuestions SessionQuestion[]
 
   @@unique([examBodyId, code])
@@ -252,24 +315,24 @@ model Topic {
 }
 
 model Question {
-  id          String         @id @default(uuid())
-  subjectId   String
-  topicId     String?
-  year        Int?
-  stem        String
-  imageUrl    String?
-  explanation String?
-  difficulty  Difficulty     @default(MEDIUM)
-  status      QuestionStatus @default(DRAFT)
+  id               String            @id @default(uuid())
+  subjectId        String
+  topicId          String?
+  year             Int?
+  stem             String
+  imageUrl         String?
+  explanation      String?
+  difficulty       Difficulty        @default(MEDIUM)
+  status           QuestionStatus    @default(DRAFT)
   // sha1(exam|subject|year|normalised stem): makes imports idempotent
-  fingerprint String         @unique
-  externalId  String?
-  source      String?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  subject     Subject        @relation(fields: [subjectId], references: [id])
-  topic       Topic?         @relation(fields: [topicId], references: [id])
-  options     Option[]
+  fingerprint      String            @unique
+  externalId       String?
+  source           String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  subject          Subject           @relation(fields: [subjectId], references: [id])
+  topic            Topic?            @relation(fields: [topicId], references: [id])
+  options          Option[]
   sessionQuestions SessionQuestion[]
 
   @@index([subjectId, status])
@@ -280,7 +343,7 @@ model Question {
 model Option {
   id         String   @id @default(uuid())
   questionId String
-  label      String   // A-E
+  label      String // A-E
   text       String
   isCorrect  Boolean  @default(false)
   question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
