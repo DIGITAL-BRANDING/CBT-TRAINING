@@ -1,5 +1,6 @@
 .board-shell{min-height:100vh;background:#f5f6fc}
 .board-header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-bottom:1px solid var(--line);padding:14px clamp(18px,5vw,72px)}
+.board-header-actions{display:flex;align-items:center;gap:10px}
 .board-brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:750}
 .board-brand span,.board-brand small{display:block}
 .board-brand small{color:var(--muted);font-size:12px;font-weight:550}

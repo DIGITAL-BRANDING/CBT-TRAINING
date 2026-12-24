@@ -34,7 +34,9 @@ const paths: Record<string, ReactNode> = {
   search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
   menu: <path d="M3 6h18M3 12h18M3 18h18"/>,
   spark: <><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2z"/></>,
-  download: <><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></>
+  download: <><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
+  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></>,
+  moon: <path d="M20.5 15.3A8.5 8.5 0 0 1 8.7 3.5 8.5 8.5 0 1 0 20.5 15.3z"/>,
 };
 export function Icon({ name, size = 20, className = '' }: { name: string; size?: number; className?: string }) {
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;

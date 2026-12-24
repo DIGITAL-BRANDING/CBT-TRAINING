@@ -7,6 +7,7 @@ import { BoardLogo } from './BoardArtwork';
 import { isResultBoard } from './result-services';
 import { usePortalContent } from './PortalProvider';
 import { portalExams, type PortalExam } from './portal-content';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import './landing.css';
 import './learning/learning.css';
 
@@ -77,11 +78,13 @@ function Header({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Omit<Landi
         <a href="#/practice" onClick={close}>Practice</a>
         <a href="#/bank" onClick={close}>Question bank</a>
         <div className="landing-mobile-actions">
+          <ThemeSwitcher compact/>
           {!signedIn && <button onClick={() => { close(); onSignIn(); }}>Sign in</button>}
           <button className="landing-solid" onClick={() => { close(); signedIn ? onWorkspace() : onStart(); }}>{signedIn ? 'Workspace' : 'Get started'}</button>
         </div>
       </nav>
       <div className="landing-nav-actions">
+        <ThemeSwitcher compact/>
         {!signedIn && <button className="landing-outline" onClick={onSignIn}>Sign in</button>}
         <button className="landing-solid" onClick={signedIn ? onWorkspace : onStart}>{signedIn ? 'Workspace' : 'Get started'}</button>
       </div>

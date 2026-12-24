@@ -13,6 +13,7 @@ import { AdminWorkspace } from './ControlPanel';
 import { usePortalContent } from './PortalProvider';
 import { ExamPinsPage, ServiceOrdersPage, VtuPage } from './ServiceDirectory';
 import { WalletPage } from './Wallet';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import { HelpPage } from './learning/HelpPage';
 import { TeachersPage } from './learning/TeachersPage';
 import { LibraryPage } from './learning/LibraryPage';
@@ -161,7 +162,7 @@ export default function App() {
   </>;
   if (section === 'board') return <div className="board-shell">
     <header className="board-header"><a className="board-brand" href="/"><BrandMark size={38}/><span>{settings.siteName} <small>Board workspace</small></span></a>
-      {auth ? <button className="button secondary" onClick={signOut}>Sign out</button> : <button className="button primary" onClick={openAuth}>Sign in</button>}
+      <div className="board-header-actions"><ThemeSwitcher compact/>{auth ? <button className="button secondary" onClick={signOut}>Sign out</button> : <button className="button primary" onClick={openAuth}>Sign in</button>}</div>
     </header>
     <main className="board-content"><AdminWorkspace auth={auth} onAuth={openAuth} catalog={catalog}/></main>
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
@@ -207,7 +208,7 @@ export default function App() {
     <div className="main-area">
       <header className="topbar"><div className="top-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu"/></button>
         <span className="breadcrumb-root">Student workspace</span><Icon name="chevron" size={15}/><strong>{title}</strong></div>
-        <div className="top-actions"><span className={'connection ' + (online ? '' : 'is-offline')}><Icon name={online ? 'wifi' : 'offline'} size={16}/>{online ? 'Online' : 'Offline'}</span>
+        <div className="top-actions"><span className={'connection ' + (online ? '' : 'is-offline')}><Icon name={online ? 'wifi' : 'offline'} size={16}/>{online ? 'Online' : 'Offline'}</span><ThemeSwitcher compact/>
           {auth ? <div className="account-wrap"><button className="account-button" onClick={() => setAccountOpen(!accountOpen)} aria-expanded={accountOpen}><span className="avatar">{auth.user.name.charAt(0).toUpperCase()}</span><span className="account-name">{auth.user.name}</span><Icon name="down" size={15}/></button>
             {accountOpen && <div className="account-menu"><strong>{auth.user.name}</strong><small>{auth.user.email || auth.user.phone}</small><button onClick={signOut}><Icon name="logout" size={17}/> Sign out</button></div>}</div> :
             <button className="button top-signin" onClick={openAuth}><Icon name="user" size={17}/> Sign in</button>}
