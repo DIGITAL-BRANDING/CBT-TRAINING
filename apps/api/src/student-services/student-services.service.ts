@@ -1,17 +1,18 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Prisma, ServiceOrder, ServiceOrderStatus } from '@prisma/client';
+import { Prisma, ProviderTransactionStatus, ServiceOrder, ServiceOrderKind, ServiceOrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExamType, JambService, KtechService, Network, transactionInfo } from './ktech.service';
 import { CreateServiceOrderDto } from './student-services.dto';
 import { WalletService } from '../wallet/wallet.service';
 import { PricingService } from '../pricing/pricing.service';
 import { airtimeCharge, dataCharge, pinCharge } from '../pricing/pricing';
+import { CommerceService } from '../commerce/commerce.service';
 
 type Details = Record<string, string | number | null>;
 
 @Injectable()
 export class StudentServicesService {
-  constructor(private db: PrismaService, private ktech: KtechService, private wallet: WalletService, private pricing: PricingService) {}
+  constructor(private db: PrismaService, private ktech: KtechService, private wallet: WalletService, private pricing: PricingService, private commerce: CommerceService) {}
 
   /** Supplier data plans with the platform markup applied: exactly what the student will be charged. */
   async plans(network: Network) {
@@ -115,6 +116,10 @@ export class StudentServicesService {
       await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: 'DECLINED' } });
       throw error;
     }
+    const providerKey = 'KTECH:' + order.id;
+    await this.commerce.begin({ provider: 'KTECH', productCode: this.productCode(order.kind), idempotencyKey: providerKey,
+      serviceOrderId: order.id, request: { kind: order.kind, details: d } });
+    await this.commerce.updateTransaction(providerKey, { status: ProviderTransactionStatus.SUBMITTED });
     try {
       const response = order.kind === 'PIN'
         ? await this.ktech.purchaseExamToken(order.id, d.examType as ExamType, d.quantity as number)
@@ -124,14 +129,26 @@ export class StudentServicesService {
           ? await this.ktech.purchaseAirtime(order.id, d.network as Network, d.phone as string, d.amount as number)
           : await this.ktech.submitJamb(order.id, d.service as JambService, d.registrationNumber as string, d.candidateFullName as string, d.examYear as number);
       const info = transactionInfo(response, order.kind === 'JAMB');
+      await this.commerce.updateTransaction(providerKey, {
+        status: info.status === 'COMPLETED' ? ProviderTransactionStatus.COMPLETED : info.status === 'DECLINED' ? ProviderTransactionStatus.FAILED : info.status === 'PENDING' ? ProviderTransactionStatus.PENDING : ProviderTransactionStatus.REVIEW,
+        providerStatus: info.providerStatus, externalReference: info.reference, response,
+      });
       if (info.status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, response);
       else if (info.status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, response);
       return await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: info.status, providerReference: info.reference, providerStatus: info.providerStatus,
         ...(order.kind === 'PIN' ? { providerData: response as Prisma.InputJsonValue } : {}) } });
-    } catch {
+    } catch (error) {
       // An interrupted response can still mean the provider accepted the order.
+      await this.commerce.updateTransaction(providerKey, { status: ProviderTransactionStatus.REVIEW, errorMessage: (error as Error).message });
       return this.db.serviceOrder.update({ where: { id: order.id }, data: { status: 'REVIEW' } });
     }
+  }
+
+  private productCode(kind: ServiceOrderKind) {
+    if (kind === ServiceOrderKind.AIRTIME) return 'AIRTIME';
+    if (kind === ServiceOrderKind.DATA) return 'DATA';
+    if (kind === ServiceOrderKind.PIN) return 'EXAM_PIN';
+    return 'JAMB_SERVICE';
   }
 
   async retry(id: string, userId: string) {
@@ -145,6 +162,10 @@ export class StudentServicesService {
     if (!order.providerReference || !['PENDING', 'REVIEW'].includes(order.status)) return order;
     const response = order.kind === 'JAMB' ? await this.ktech.jambRequest(order.providerReference) : await this.ktech.transaction(order.providerReference);
     const info = transactionInfo(response, order.kind === 'JAMB');
+    await this.commerce.updateTransaction('KTECH:' + order.id, {
+      status: info.status === 'COMPLETED' ? ProviderTransactionStatus.COMPLETED : info.status === 'DECLINED' ? ProviderTransactionStatus.FAILED : info.status === 'PENDING' ? ProviderTransactionStatus.PENDING : ProviderTransactionStatus.REVIEW,
+      providerStatus: info.providerStatus, externalReference: info.reference, response,
+    });
     // Retain the original reference when the status response omits it.
     const status: ServiceOrderStatus = info.status === 'REVIEW' ? order.status : info.status;
     // The held money moves with the order: refunded when the supplier declines, kept when it delivers.

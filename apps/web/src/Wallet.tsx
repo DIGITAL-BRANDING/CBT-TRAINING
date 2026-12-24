@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, messageOf } from './api';
 import type { AuthState, User } from './types';
 import { Icon } from './visuals';
+import { usePortalContent } from './PortalProvider';
 
 type Bank = { bankCode: string; bankName: string };
 type Account = { account_number?: string; account_name?: string; bank_name?: string; accountNumber?: string; accountName?: string; bankName?: string };
@@ -11,6 +12,7 @@ const naira = (kobo: number) => '₦' + (kobo / 100).toLocaleString('en-NG', { m
 function detailsOf(value: unknown) { return value && typeof value === 'object' ? value as Record<string, unknown> : {}; }
 
 export function WalletPage({ auth, onAuth, onProfileSaved, onSignedOut }: { auth: AuthState | null; onAuth: () => void; onProfileSaved: (user: User) => void; onSignedOut: () => void }) {
+  const { settings } = usePortalContent();
   const [data, setData] = useState<Overview | null>(null);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [amount, setAmount] = useState('1000');
@@ -111,7 +113,7 @@ export function WalletPage({ auth, onAuth, onProfileSaved, onSignedOut }: { auth
         <label>Confirm new password<input type="password" required minLength={8} value={password.confirm} onChange={e => setPassword({ ...password, confirm: e.target.value })}/></label>
         <button className="button secondary" disabled={busy === 'password'}>{busy === 'password' ? 'Changing password…' : 'Change password'} <Icon name="arrow" size={16}/></button></form>
     </section>
-    <section className="wallet-balance"><span className="eyebrow">AVAILABLE BALANCE</span><strong>{naira(data?.balanceKobo || 0)}</strong><span>Kindness CBT student wallet</span>
+    <section className="wallet-balance"><span className="eyebrow">AVAILABLE BALANCE</span><strong>{naira(data?.balanceKobo || 0)}</strong><span>{settings.siteName} student wallet</span>
       {data?.accounts.length ? <div className="balance-accounts"><div className="balance-accounts-heading"><span className="eyebrow">YOUR BANK ACCOUNTS</span><span>Transfer in to fund your wallet</span></div><div className="balance-account-list">{data.accounts.map((a, i) => { const number = a.account_number || a.accountNumber; return <article key={(number || '') + i}><div><span>{a.bank_name || a.bankName || 'KatPay account'}</span><b>{number || 'Unavailable'}</b><small>{a.account_name || a.accountName || auth.user.name}</small></div><button type="button" aria-label={'Copy ' + (a.bank_name || a.bankName || 'bank') + ' account number'} onClick={() => number && void navigator.clipboard.writeText(number)}><Icon name="clipboard" size={16}/><span>Copy</span></button></article>; })}</div><small className="balance-account-note">Use Fund wallet below for automatically verified deposits. Transfers to these permanent account numbers may need manual verification.</small></div> : <div className="balance-accounts-empty"><Icon name="briefcase" size={18}/><span>{data?.katpayConfigured ? 'Your KatPay account numbers will appear here when ready.' : 'Your account numbers will appear here after KatPay is configured.'}</span></div>}
       <button className="button secondary" onClick={() => void load()} disabled={!!busy}><Icon name="refresh" size={16}/> Refresh</button></section>
     {!data?.katpayConfigured && <div className="banner">KatPay is not configured yet. Add the merchant credentials to the Railway API service to enable funding and bank transfers.</div>}

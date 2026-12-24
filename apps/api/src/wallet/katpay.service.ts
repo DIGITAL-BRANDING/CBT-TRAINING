@@ -46,7 +46,7 @@ export class KatpayService {
       ...(input.phone ? { customer_phone: input.phone } : {}),
       callback_url: input.callbackUrl,
       merchant_reference: input.reference,
-      description: 'Kindness CBT wallet funding',
+      description: 'Kindness One wallet funding',
       metadata: { product: 'student_wallet' },
       expires_in: 30,
       currency: 'NGN',
@@ -72,7 +72,7 @@ export class KatpayService {
   createPayout(input: { amount: number; bankCode: string; accountNumber: string; accountName: string; reference: string }) {
     return this.request('/payouts', 'POST', {
       amount: input.amount, bank_code: input.bankCode, account_number: input.accountNumber,
-      account_name: input.accountName, reference: input.reference, description: 'Kindness CBT wallet transfer',
+      account_name: input.accountName, reference: input.reference, description: 'Kindness One wallet transfer',
     });
   }
 

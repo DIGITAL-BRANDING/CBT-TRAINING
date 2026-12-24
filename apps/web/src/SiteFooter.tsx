@@ -13,6 +13,7 @@ const titles: Record<InfoPage, string> = {
 function InfoDialog({ page, onClose }: { page: InfoPage; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { canInstall, installed, install } = usePwaInstall();
+  const { settings } = usePortalContent();
   const [installMessage, setInstallMessage] = useState('');
   useEffect(() => {
     const dialog = ref.current;
@@ -25,9 +26,9 @@ function InfoDialog({ page, onClose }: { page: InfoPage; onClose: () => void }) 
     else if (outcome === 'unavailable') setInstallMessage('Use the browser instructions below to install the app.');
   }
   const content: Record<InfoPage, ReactNode> = {
-    desktop: <><p>Install Kindness CBT from a supported desktop browser to open it in its own window.</p>
+    desktop: <><p>Install {settings.siteName} from a supported desktop browser to open it in its own window.</p>
       <ol><li>Open this site in Chrome or Edge.</li><li>Use the install icon in the address bar or the browser menu’s install option.</li></ol></>,
-    mobile: <><p>Add Kindness CBT to your home screen for quick access.</p>
+    mobile: <><p>Add {settings.siteName} to your home screen for quick access.</p>
       <ol><li>On Android, open the browser menu and choose Install app or Add to Home screen.</li><li>On iPhone or iPad, open the site in Safari, tap Share and choose Add to Home Screen.</li></ol></>,
     help: <><p>Choose Practice, select your exam board and pick the subjects you want to study.</p>
       <p>For WAEC and NECO, choose a study area to see relevant subjects. Sign in to save sessions and review your results.</p></>,
@@ -40,7 +41,7 @@ function InfoDialog({ page, onClose }: { page: InfoPage; onClose: () => void }) 
       <p>Answers made offline are queued locally. Reopen the app with a connection to sync them. Clearing browser storage can remove unsynced work.</p></>,
     privacy: <><p>Your account details and session results are stored by the service. The app also keeps sign-in information, downloaded sessions and queued answers in your browser.</p>
       <p>Offline work stays on this device until it syncs. Clearing browser storage can remove unsynced answers and saved sessions.</p></>,
-    guidelines: <><p>Kindness CBT is a study and practice workspace. Question availability depends on the published question bank.</p>
+    guidelines: <><p>{settings.siteName} is a study and practice workspace. Question availability depends on the published question bank.</p>
       <p>Check the relevant exam board’s current requirements when planning an official examination. Practice scores are intended to guide revision.</p></>,
   };
   const isInstall = page === 'desktop' || page === 'mobile';
@@ -50,7 +51,7 @@ function InfoDialog({ page, onClose }: { page: InfoPage; onClose: () => void }) 
       <div className="footer-dialog-heading"><h2 id="footer-dialog-title">{titles[page]}</h2>
         <button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close"/></button></div>
       <div className="footer-dialog-copy">
-        {isInstall && installed && <p>Kindness CBT is already installed on this device.</p>}
+        {isInstall && installed && <p>{settings.siteName} is already installed on this device.</p>}
         {isInstall && canInstall && !installed && <button className="button primary" onClick={() => { void installApp(); }}><Icon name="download" size={17}/> Install app</button>}
         {installMessage && <p role="status">{installMessage}</p>}
         {content[page]}

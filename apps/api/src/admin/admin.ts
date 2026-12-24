@@ -42,11 +42,11 @@ export async function mountAdminPanel(app: INestApplication) {
     loginPath: ADMIN_PATH + '/login',
     logoutPath: ADMIN_PATH + '/logout',
     componentLoader,
-    branding: { companyName: 'Kindness CBT', logo: false, withMadeWithLove: false },
+    branding: { companyName: 'Kindness One', logo: false, withMadeWithLove: false },
     locale: {
       language: 'en',
       translations: { en: {
-        components: { Login: { welcomeHeader: 'Kindness CBT', welcomeMessage: 'Staff sign in. Manage students, teachers, content and services.' } },
+        components: { Login: { welcomeHeader: 'Kindness One', welcomeMessage: 'Staff sign in. Manage students, teachers, content and services.' } },
         pages: { 'profit-pricing': 'Profit and pricing', reports: 'Operational reports', 'aloc-import': 'ALOC question import' },
         properties: { priceKobo: 'Price', feeKobo: 'Fee per lesson', totalKobo: 'Total', commissionKobo: 'Commission', balanceKobo: 'Balance', amountKobo: 'Amount', paidKobo: 'Paid' },
       } },

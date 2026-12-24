@@ -33,7 +33,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const doc = new DocumentBuilder()
-    .setTitle('Kindness CBT API')
+    .setTitle('Kindness One API')
     .setDescription('Question bank, bulk import and CBT exam sessions')
     .setVersion('0.1')
     .addBearerAuth()
@@ -45,6 +45,6 @@ async function bootstrap() {
 
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port, '0.0.0.0');
-  console.log(`Kindness CBT API on http://localhost:${port}/v1  (docs: /docs)`);
+  console.log(`Kindness One API on http://localhost:${port}/v1  (docs: /docs)`);
 }
 bootstrap();

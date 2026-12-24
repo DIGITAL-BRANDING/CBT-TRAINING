@@ -1,6 +1,6 @@
 # KINDNESS ONE repository audit
 
-Audit baseline for the existing project before expanding Kindness CBT into the wider KINDNESS ONE ecosystem.
+Audit baseline for the existing project as it becomes the KINDNESS ONE student and commerce platform.
 
 ## Scope and current architecture
 
@@ -14,7 +14,7 @@ This is an enhancement of the existing application, not a rebuild.
 | Offline | IndexedDB session snapshots and answer outbox; latest `clientUpdatedAt` wins on sync |
 | Authentication | Short-lived JWT access tokens, rotating hashed refresh sessions, email or Nigerian phone login, contact-verification records; roles currently `STUDENT`, `EDITOR`, `ADMIN` |
 | Admin | AdminJS at API `/admin`; frontend `/board` is a separate staff/import and portal-content workspace |
-| Providers | Direct `KtechService` and `KatpayService` classes; credentials stay on Railway |
+| Providers | K-Tech and KatPay clients with a normalized provider/product registry, transaction state and webhook inbox; credentials stay on Railway |
 | Deployment | API Dockerfile/Railway, frontend Cloudflare Worker/Pages assets |
 
 ### Existing API modules
@@ -79,6 +79,16 @@ The CBT catalogue currently exposes JAMB, WAEC and NECO. NABTEB and NBAIS are pr
 - AdminJS account, content, services, CBT, wallet, transaction and pricing resources.
 - AdminJS operational report covering students, sessions, content, service orders, wallet totals and ledger variance.
 
+### Phase 3 — Provider and commerce foundation (completed)
+
+- Provider registry for K-Tech, KatPay and ALOC, with normalized commerce products and provider-product mappings.
+- Idempotent provider transactions for K-Tech service orders, KatPay funding/payouts and permanent-account credits.
+- Immutable KatPay webhook inbox records with event identity, processing status and failure details.
+- Provider status transitions are recorded alongside the existing service-order and wallet state machines; existing student flows remain compatible.
+- AdminJS exposes provider catalogue, mappings, transactions and webhook evidence read-only under **Providers & commerce**.
+
+This is deliberately the safe foundation slice. Queue workers, price books, protected voucher inventory and a full adapter plug-in interface remain follow-up work for higher volume and reseller operations.
+
 ## Incomplete features and gaps against the KINDNESS ONE plan
 
 ### Identity and access
@@ -94,7 +104,7 @@ The CBT catalogue currently exposes JAMB, WAEC and NECO. NABTEB and NBAIS are pr
 - Existing wallet balances are backfilled as auditable opening snapshots. AdminJS exposes the ledger read-only and the operational report shows wallet-to-ledger projection variance.
 - No first-class payment, refund, reversal or reconciliation-run entities.
 - No external-provider settlement report or operator reconciliation queue beyond stale funding counts.
-- Provider authenticity hardening is not represented as a separate, auditable webhook event record.
+- Provider webhook evidence is now stored in `ProviderWebhookEvent`; signature/authenticity verification and a reconciliation queue remain future work.
 - Pricing and service charges are recorded, but there is no unified tax/fee/commission accounting model.
 
 ### Commerce and inventory
@@ -104,10 +114,10 @@ The CBT catalogue currently exposes JAMB, WAEC and NECO. NABTEB and NBAIS are pr
 - Result-token PIN payload is stored in `ServiceOrder.providerData`; there is no dedicated protected voucher inventory/audit workflow.
 - No retail/agent/wholesale price books or effective-date pricing.
 
-### Provider integration engine
+### Provider integration engine (remaining work)
 
-- K-Tech and KatPay are direct service classes, not interchangeable provider adapters.
-- No provider/product mapping table, provider credentials table, provider webhook inbox or provider health monitor.
+- K-Tech and KatPay still have provider-specific HTTP clients; the new normalized registry is the compatibility boundary, but a fully interchangeable adapter plug-in interface is still future work.
+- No provider credentials table or health monitor; credentials remain environment-managed by design.
 - No queue/worker for slow provider calls; requests run inside HTTP handlers and a process timer handles wallet reconciliation.
 - No documented fallback provider strategy.
 
@@ -143,9 +153,9 @@ The CBT catalogue currently exposes JAMB, WAEC and NECO. NABTEB and NBAIS are pr
 |---|---|---|---|
 | P0 | Mutable wallet balance without double-entry ledger | Financial audit and reversal history are limited | Add ledger accounts/entries behind existing wallet service; migrate by reconciliation, not by deleting current tables |
 | P1 | Contact-code delivery and password recovery providers are not connected | Verification records exist, but users cannot receive production codes yet | Choose approved email/SMS and recovery flows before enforcing verified contacts |
-| P0 | Provider calls in request handlers | Slow/failed suppliers tie up HTTP requests and complicate retries | Introduce provider transaction state machine and a worker only when volume justifies it |
+| P1 | Provider calls in request handlers | Slow/failed suppliers tie up HTTP requests and complicate retries | Keep the provider transaction state machine as the source of truth; add a worker when volume justifies it |
 | P1 | Three coarse roles | Staff can only be separated by broad role checks | Add permission definitions and role-permission assignments while keeping existing roles compatible |
-| P1 | No provider/webhook inbox | Reconciliation investigations lack immutable provider evidence | Store redacted provider events and processing outcomes |
+| P1 | No provider/webhook inbox | Reconciliation investigations lack immutable provider evidence | **Resolved in Phase 3:** store provider events and processing outcomes in the webhook inbox |
 | P1 | Result PINs kept in generic JSON | Inventory, allocation and access controls will not scale | Introduce protected voucher inventory only after current service flow is covered by tests |
 | P1 | Files in Postgres | Database growth and backups become expensive | Move large assets to Supabase Storage/S3-compatible storage with signed access |
 | P2 | No notifications/support tickets | Users and staff must poll pages | Add notification/outbox primitives after core transaction state machines are stable |
@@ -187,12 +197,12 @@ All financial and provider entities must use UUIDs, integer minor units, unique 
 - Model payment attempts, refunds, reversals and reconciliation items. **Reversals and reporting are in place; first-class payment/reconciliation entities remain the next finance increment.**
 - Backfill and reconcile existing wallet transactions before switching new flows. **Existing balances are opening snapshots; old transaction history is preserved and new movements are ledger-posted.**
 
-### Phase 3 — Provider and commerce engine
+### Phase 3 — Provider and commerce engine (foundation delivered)
 
-- Wrap K-Tech and KatPay behind provider interfaces.
-- Add provider transaction/webhook inbox records and explicit state transitions.
-- Split product catalogue, price books, orders and fulfilment from the current service-specific records.
-- Move PIN allocation into protected inventory with one-time allocation constraints.
+- Add a normalized provider/product boundary while preserving the existing K-Tech and KatPay clients.
+- Add provider transaction/webhook inbox records and explicit state transitions. **Completed in migration `20261224100000_provider_commerce_engine`.**
+- Register the first commerce products and provider mappings; service orders remain the compatibility order/fulfilment record for this bounded slice.
+- Protected PIN inventory, price books and one-time allocation constraints remain the next commerce increment.
 
 ### Phase 4 — Admin operations
 
@@ -218,11 +228,11 @@ All financial and provider entities must use UUIDs, integer minor units, unique 
 
 ## Immediate next milestone
 
-The first Phase 2 ledger slice is complete. The next implementation should extend finance carefully, not jump to the entire KINDNESS ONE ecosystem, with:
+Phase 3's provider/commerce foundation is complete. The next implementation should extend operations carefully with:
 
-- payment-attempt, provider-webhook-inbox and reconciliation-run entities;
-- immutable provider evidence and operator queues;
-- integration coverage for duplicate credits, refunds, reversals and balance/ledger equality;
-- a production reconciliation report before any agent or commerce migration.
+- protected voucher inventory and price books;
+- provider adapter contracts and health checks;
+- integration coverage for duplicate credits, refunds, reversals and provider timeouts;
+- AdminJS reconciliation queues and immutable audit views before agent or centre migration.
 
 This keeps the existing CBT, K-Tech and KatPay functionality intact while creating the foundation required for agents, centres and a larger commerce catalogue.

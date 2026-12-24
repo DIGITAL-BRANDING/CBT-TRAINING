@@ -134,6 +134,17 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
       listProperties: ['user', 'kind', 'status', 'paidAmountKobo', 'providerStatus', 'providerReference', 'createdAt'],
       properties: money('paidAmountKobo'),
     }),
+    resource('Provider', 'Providers & commerce', isAdmin, { listProperties: ['code', 'name', 'baseUrl', 'active', 'createdAt'] }),
+    resource('CommerceProduct', 'Providers & commerce', isAdmin, { listProperties: ['code', 'name', 'kind', 'active', 'createdAt'] }),
+    resource('ProviderProduct', 'Providers & commerce', isAdmin, { listProperties: ['provider', 'product', 'externalCode', 'supplierPriceKobo', 'active', 'createdAt'], properties: money('supplierPriceKobo') }),
+    resource('ProviderTransaction', 'Providers & commerce', isAdmin, {
+      listProperties: ['provider', 'product', 'serviceOrder', 'idempotencyKey', 'externalReference', 'status', 'providerStatus', 'createdAt', 'updatedAt'],
+      sort: { sortBy: 'createdAt', direction: 'desc' },
+    }),
+    resource('ProviderWebhookEvent', 'Providers & commerce', isAdmin, {
+      listProperties: ['provider', 'eventId', 'eventType', 'status', 'receivedAt', 'processedAt'],
+      sort: { sortBy: 'receivedAt', direction: 'desc' },
+    }),
     resource('LessonRequest', 'Student services', isAdmin, {
       listProperties: ['subject', 'student', 'teacher', 'status', 'totalKobo'],
       properties: money('totalKobo', 'commissionKobo'),

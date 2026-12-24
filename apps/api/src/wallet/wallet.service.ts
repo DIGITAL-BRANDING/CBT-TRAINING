@@ -7,6 +7,7 @@ import { FundWalletDto, WalletPayoutDto } from './wallet.dto';
 import { KatpayService } from './katpay.service';
 import { extractCandidates, extractVirtualAccountPayment } from './katpay-callback.util';
 import { postWalletMovement, reverseWalletMovement, walletLedgerBalance } from './ledger';
+import { CommerceService } from '../commerce/commerce.service';
 
 type KatpayAccount = { account_number: string; account_name: string; bank_name: string; provider_reference?: string; status?: string };
 function dataOf(result: unknown) { return (result as { data?: Record<string, unknown> })?.data ?? {}; }
@@ -33,7 +34,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private reconciling = false;
 
-  constructor(private readonly db: PrismaService, private readonly katpay: KatpayService) {}
+  constructor(private readonly db: PrismaService, private readonly katpay: KatpayService, private readonly commerce: CommerceService) {}
 
   onModuleInit() {
     if (process.env.WALLET_RECONCILE === 'off') return;
@@ -115,16 +116,22 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     const reference = 'KCB-FUND-' + randomUUID();
     const entry = await this.db.walletTransaction.create({ data: { walletId: wallet.id, kind: 'FUNDING', amountKobo: dto.amountNaira * 100,
       reference, description: 'KatPay transfer wallet funding', status: 'PROCESSING' } });
+    const providerKey = 'KATPAY:' + reference;
     try {
+      await this.commerce.begin({ provider: 'KATPAY', productCode: 'WALLET_FUNDING', idempotencyKey: providerKey,
+        request: { amountNaira: dto.amountNaira, reference } });
+      await this.commerce.updateTransaction(providerKey, { status: 'SUBMITTED' });
       const callbackUrl = process.env.KATPAY_CALLBACK_URL;
       if (!callbackUrl) throw new ServiceUnavailableException('KATPAY_CALLBACK_URL is not configured on the API.');
       const response = await this.katpay.createTransferPayment({ amount: dto.amountNaira, name: user.name, email: user.email,
         phone: user.phone ? normalizePhone(user.phone) : undefined, reference, callbackUrl });
       const data = dataOf(response);
+      await this.commerce.updateTransaction(providerKey, { status: 'PENDING', providerStatus: String(data.status || 'pending'), externalReference: typeof data.uuid === 'string' ? data.uuid : null, response });
       return this.db.walletTransaction.update({ where: { id: entry.id }, data: {
         providerReference: typeof data.uuid === 'string' ? data.uuid : null, status: 'PENDING', details: response as Prisma.InputJsonValue,
       } });
     } catch (error) {
+      await this.commerce.updateTransaction(providerKey, { status: 'REVIEW', errorMessage: (error as Error).message }).catch(() => {});
       await this.db.walletTransaction.update({ where: { id: entry.id }, data: { status: 'REVIEW', details: { note: 'KatPay funding initiation needs status reconciliation.' } } });
       throw error;
     }
@@ -152,7 +159,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     if (providerStatus === 'completed') {
       const receivedNaira = Number(data.amount_received ?? data.amount ?? 0);
       if (!Number.isFinite(receivedNaira) || receivedNaira < 100) throw new ConflictException('KatPay returned an invalid paid amount.');
-      return this.db.$transaction(async tx => {
+      const settled = await this.db.$transaction(async tx => {
         const changed = await tx.walletTransaction.updateMany({ where: { id: entry.id, status: { in: ['PENDING', 'PROCESSING', 'REVIEW'] } },
           data: { status: 'COMPLETED', amountKobo: Math.round(receivedNaira * 100), details: response as Prisma.InputJsonValue } });
         if (changed.count) {
@@ -162,10 +169,15 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
         }
         return tx.walletTransaction.findUniqueOrThrow({ where: { id: entry.id } });
       });
+      await this.commerce.updateTransaction('KATPAY:' + entry.reference, { status: 'COMPLETED', providerStatus, response });
+      return settled;
     }
     if (['expired', 'cancelled', 'canceled', 'failed'].includes(providerStatus)) {
       await this.db.walletTransaction.updateMany({ where: { id: entry.id, status: { in: ['PENDING', 'PROCESSING'] } },
         data: { status: 'FAILED', details: response as Prisma.InputJsonValue } });
+      await this.commerce.updateTransaction('KATPAY:' + entry.reference, { status: 'FAILED', providerStatus, response });
+    } else if (providerStatus) {
+      await this.commerce.updateTransaction('KATPAY:' + entry.reference, { status: 'PENDING', providerStatus, response });
     }
     return this.db.walletTransaction.findUniqueOrThrow({ where: { id: entry.id } });
   }
@@ -176,6 +188,18 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
    * with provider-reference idempotency and an atomic balance update.
    */
   async handleKatpayCallback(body: unknown) {
+    const inbox = await this.commerce.receiveWebhook('KATPAY', body);
+    try {
+      const result = await this.processKatpayCallback(body);
+      await this.commerce.finishWebhook(inbox.id, 'PROCESSED');
+      return result;
+    } catch (error) {
+      await this.commerce.finishWebhook(inbox.id, 'FAILED', (error as Error).message).catch(() => {});
+      throw error;
+    }
+  }
+
+  private async processKatpayCallback(body: unknown) {
     let raw = '';
     try { raw = JSON.stringify(body ?? {}); } catch { raw = '[unserialisable body]'; }
     this.logger.log('KATPAY_WEBHOOK ' + raw.slice(0, 4000));
@@ -255,6 +279,10 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
       currency: payment.currency, grossAmountNaira: payment.grossAmountNaira,
       feeAmountNaira: payment.feeAmountNaira, netAmountNaira: payment.netAmountNaira ?? payment.amountNaira,
     } as Prisma.InputJsonValue;
+    const providerKey = 'KATPAY:' + payment.providerReference;
+    await this.commerce.begin({ provider: 'KATPAY', productCode: 'WALLET_FUNDING', idempotencyKey: providerKey,
+      request: details });
+    await this.commerce.updateTransaction(providerKey, { status: 'SUBMITTED', providerStatus: String(payment.status) });
     try {
       const inserted = await this.db.$transaction(async tx => {
         const existing = await tx.walletTransaction.findUnique({ where: { providerReference: payment.providerReference } });
@@ -268,14 +296,19 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
         await postWalletMovement(tx, wallet.id, 'FUNDING', amountKobo, reference, entry.description, entry.id);
         return true;
       });
+      await this.commerce.updateTransaction(providerKey, { status: 'COMPLETED', providerStatus: String(payment.status), externalReference: payment.providerReference, response: details });
       if (!inserted) return { kind: 'duplicate' as const };
     } catch (error) {
       // Two KatPay retries can arrive at the same time. The unique provider reference makes the
       // second transaction fail safely; after checking the row we can acknowledge it as a duplicate.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await this.db.walletTransaction.findUnique({ where: { providerReference: payment.providerReference } });
-        if (existing) return { kind: 'duplicate' as const };
+        if (existing) {
+          await this.commerce.updateTransaction(providerKey, { status: 'COMPLETED', providerStatus: String(payment.status), externalReference: payment.providerReference, response: details });
+          return { kind: 'duplicate' as const };
+        }
       }
+      await this.commerce.updateTransaction(providerKey, { status: 'REVIEW', errorMessage: (error as Error).message }).catch(() => {});
       throw error;
     }
     this.logger.log('KATPAY_WEBHOOK credited ' + amountKobo + ' kobo to wallet ' + wallet.id + '.');
@@ -315,17 +348,26 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
       await postWalletMovement(tx, wallet.id, 'PAYOUT', dto.amountKobo, reference, entry.description, entry.id);
       return entry;
     });
+    const providerKey = 'KATPAY:' + reference;
     try {
+      await this.commerce.begin({ provider: 'KATPAY', productCode: 'PAYOUT', idempotencyKey: providerKey,
+        request: { amountKobo: dto.amountKobo, bankCode: dto.bankCode, accountNumber: dto.accountNumber, reference } });
+      await this.commerce.updateTransaction(providerKey, { status: 'SUBMITTED' });
       const response = await this.katpay.createPayout({ amount: dto.amountKobo / 100, bankCode: dto.bankCode,
         accountNumber: dto.accountNumber, accountName: dto.accountName, reference });
       const data = dataOf(response);
       const state = String(data.status || (response as { status?: string }).status || 'processing').toLowerCase();
-      if (state === 'failed') return this.refundFailedPayout(entry.id, response);
+      if (state === 'failed') {
+        await this.commerce.updateTransaction(providerKey, { status: 'FAILED', providerStatus: state, response });
+        return this.refundFailedPayout(entry.id, response);
+      }
+      await this.commerce.updateTransaction(providerKey, { status: state === 'completed' ? 'COMPLETED' : 'PENDING', providerStatus: state, externalReference: typeof data.reference === 'string' ? data.reference : reference, response });
       return this.db.walletTransaction.update({ where: { id: entry.id }, data: {
         status: state === 'completed' ? 'COMPLETED' : 'PENDING', providerReference: typeof data.reference === 'string' ? data.reference : reference,
         details: response as Prisma.InputJsonValue,
       } });
     } catch (error) {
+      await this.commerce.updateTransaction(providerKey, { status: 'REVIEW', errorMessage: (error as Error).message }).catch(() => {});
       await this.db.walletTransaction.update({ where: { id: entry.id }, data: { status: 'REVIEW' } });
       throw error;
     }
@@ -338,8 +380,15 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     if (!entry.providerReference || !['PENDING', 'PROCESSING', 'REVIEW'].includes(entry.status)) return entry;
     const response = await this.katpay.payoutStatus(entry.providerReference);
     const status = String(dataOf(response).status || '').toLowerCase();
-    if (status === 'failed') return this.refundFailedPayout(entry.id, response);
-    if (status === 'completed') return this.db.walletTransaction.update({ where: { id: entry.id }, data: { status: 'COMPLETED', details: response as Prisma.InputJsonValue } });
+    if (status === 'failed') {
+      await this.commerce.updateTransaction('KATPAY:' + entry.reference, { status: 'FAILED', providerStatus: status, response });
+      return this.refundFailedPayout(entry.id, response);
+    }
+    if (status === 'completed') {
+      await this.commerce.updateTransaction('KATPAY:' + entry.reference, { status: 'COMPLETED', providerStatus: status, response });
+      return this.db.walletTransaction.update({ where: { id: entry.id }, data: { status: 'COMPLETED', details: response as Prisma.InputJsonValue } });
+    }
+    await this.commerce.updateTransaction('KATPAY:' + entry.reference, { status: 'PENDING', providerStatus: status || 'pending', response });
     return entry;
   }
 
@@ -351,6 +400,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
         await tx.wallet.update({ where: { id: entry.walletId }, data: { balanceKobo: { increment: entry.amountKobo } } });
         await reverseWalletMovement(tx, entry.reference, entry.description + ' (ledger reversal)');
       }
+      await this.commerce.updateTransaction('KATPAY:' + entry.reference, { status: 'FAILED', response });
       return tx.walletTransaction.findUniqueOrThrow({ where: { id } });
     });
   }

@@ -1,6 +1,6 @@
 # Using Supabase
 
-Supabase is managed PostgreSQL plus extras. Kindness CBT uses it **as the database only**; the NestJS API stays the single gatekeeper.
+Supabase is managed PostgreSQL plus extras. Kindness One uses it **as the database only**; the NestJS API stays the single gatekeeper.
 
 ## Setup
 

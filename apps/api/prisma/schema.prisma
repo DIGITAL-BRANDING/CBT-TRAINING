@@ -261,25 +261,142 @@ enum ServiceOrderStatus {
   REVIEW
 }
 
+enum ProviderCode {
+  KTECH
+  KATPAY
+  ALOC
+}
+
+enum CommerceProductKind {
+  AIRTIME
+  DATA
+  EXAM_PIN
+  JAMB_SERVICE
+  WALLET_FUNDING
+  PAYOUT
+  QUESTION_CONTENT
+}
+
+enum ProviderTransactionStatus {
+  CREATED
+  SUBMITTED
+  PENDING
+  COMPLETED
+  FAILED
+  REVIEW
+}
+
+enum ProviderWebhookStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
 model ServiceOrder {
-  id                String             @id @default(uuid())
-  userId            String
-  clientRequestId   String
-  kind              ServiceOrderKind
-  status            ServiceOrderStatus @default(AWAITING_PAYMENT)
-  details           Json
-  providerData      Json?
-  providerReference String?
-  providerStatus    String?
-  paymentReference  String?            @unique
-  paidAmountKobo    Int?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  user              User               @relation(fields: [userId], references: [id])
+  id                  String               @id @default(uuid())
+  userId              String
+  clientRequestId     String
+  kind                ServiceOrderKind
+  status              ServiceOrderStatus   @default(AWAITING_PAYMENT)
+  details             Json
+  providerData        Json?
+  providerReference   String?
+  providerStatus      String?
+  paymentReference    String?              @unique
+  paidAmountKobo      Int?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  user                User                 @relation(fields: [userId], references: [id])
+  providerTransaction ProviderTransaction?
 
   @@unique([userId, clientRequestId])
   @@index([status, createdAt])
   @@index([userId, createdAt])
+}
+
+model Provider {
+  id           String                 @id @default(uuid())
+  code         ProviderCode           @unique
+  name         String
+  baseUrl      String?
+  active       Boolean                @default(true)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  products     ProviderProduct[]
+  transactions ProviderTransaction[]
+  webhooks     ProviderWebhookEvent[]
+}
+
+model CommerceProduct {
+  id            String                @id @default(uuid())
+  code          String                @unique
+  name          String
+  kind          CommerceProductKind
+  active        Boolean               @default(true)
+  metadata      Json?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  providerLinks ProviderProduct[]
+  transactions  ProviderTransaction[]
+
+  @@index([kind, active])
+}
+
+model ProviderProduct {
+  id                String          @id @default(uuid())
+  providerId        String
+  productId         String
+  externalCode      String
+  supplierPriceKobo Int?
+  active            Boolean         @default(true)
+  metadata          Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  provider          Provider        @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  product           CommerceProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, externalCode])
+  @@unique([providerId, productId])
+  @@index([productId, active])
+}
+
+model ProviderTransaction {
+  id                String                    @id @default(uuid())
+  providerId        String
+  productId         String?
+  serviceOrderId    String?                   @unique
+  idempotencyKey    String                    @unique
+  externalReference String?
+  status            ProviderTransactionStatus @default(CREATED)
+  providerStatus    String?
+  request           Json?
+  response          Json?
+  errorMessage      String?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  provider          Provider                  @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  product           CommerceProduct?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  serviceOrder      ServiceOrder?             @relation(fields: [serviceOrderId], references: [id], onDelete: SetNull)
+
+  @@index([providerId, status, createdAt])
+  @@index([externalReference])
+}
+
+model ProviderWebhookEvent {
+  id           String                @id @default(uuid())
+  providerId   String
+  eventId      String
+  eventType    String?
+  status       ProviderWebhookStatus @default(RECEIVED)
+  payload      Json
+  errorMessage String?
+  receivedAt   DateTime              @default(now())
+  processedAt  DateTime?
+  provider     Provider              @relation(fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@unique([providerId, eventId])
+  @@index([status, receivedAt])
 }
 
 model ExamBody {

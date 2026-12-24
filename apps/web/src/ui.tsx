@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, messageOf, signIn } from './api';
 import type { AuthState, User } from './types';
 import { BrandMark, Icon } from './visuals';
+import { usePortalContent } from './PortalProvider';
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   useEffect(() => {
@@ -17,6 +18,7 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   </div>;
 }
 export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onClose: () => void; onSuccess: (auth: AuthState) => void; initialMode?: 'login' | 'register' }) {
+  const { settings } = usePortalContent();
   const [register, setRegister] = useState(initialMode === 'register');
   const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
@@ -45,6 +47,6 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button primary full" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} <Icon name="arrow" size={17}/></button>
     </form>
-    <p className="auth-switch">{register ? 'Already have an account?' : 'New to Kindness CBT?'} <button className="text-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Sign in' : 'Create account'}</button></p>
+    <p className="auth-switch">{register ? 'Already have an account?' : `New to ${settings.siteName}?`} <button className="text-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Sign in' : 'Create account'}</button></p>
   </Modal>;
 }

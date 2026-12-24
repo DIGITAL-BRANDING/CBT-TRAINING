@@ -1,4 +1,4 @@
-# Kindness CBT
+# KINDNESS ONE
 
 CBT (computer-based test) practice platform for **JAMB, WAEC and NECO**: exam engine, past questions, learning materials and a services hub. Targets: browser (PWA), Android (Capacitor) and Windows (Tauri/Electron).
 

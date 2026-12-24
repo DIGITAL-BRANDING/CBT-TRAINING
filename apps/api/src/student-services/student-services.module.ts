@@ -4,6 +4,7 @@ import { StudentServicesController } from './student-services.controller';
 import { StudentServicesService } from './student-services.service';
 import { WalletModule } from '../wallet/wallet.module';
 import { PricingModule } from '../pricing/pricing.module';
+import { CommerceModule } from '../commerce/commerce.module';
 
-@Module({ imports: [WalletModule, PricingModule], controllers: [StudentServicesController], providers: [KtechService, StudentServicesService] })
+@Module({ imports: [WalletModule, PricingModule, CommerceModule], controllers: [StudentServicesController], providers: [KtechService, StudentServicesService] })
 export class StudentServicesModule {}

@@ -34,7 +34,7 @@ function goHome(e: MouseEvent<HTMLAnchorElement>) {
 }
 function LandingBrand() {
   const { settings } = usePortalContent();
-  return <a className="landing-brand" href="#/" aria-label="Kindness CBT home" onClick={goHome}>
+  return <a className="landing-brand" href="#/" aria-label={settings.siteName + ' home'} onClick={goHome}>
     <BrandMark size={35}/><span><strong>{settings.siteName}</strong></span>
   </a>;
 }

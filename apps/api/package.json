@@ -2,7 +2,7 @@
   "name": "kindness-cbt-api",
   "version": "0.1.0",
   "private": true,
-  "description": "Kindness CBT backend: auth, question bank, bulk import, CBT exam sessions",
+  "description": "Kindness One backend: auth, question bank, commerce and CBT exam sessions",
   "scripts": {
     "build": "nest build",
     "start": "nest start",

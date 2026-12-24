@@ -24,7 +24,7 @@ export default function Dashboard() {
   const isAdmin = data.role === 'ADMIN';
   const most = Math.max(1, ...(data.signups || []).map(s => s.count));
   return <Box p="xl">
-    <H2>Kindness CBT dashboard</H2>
+    <H2>Kindness One dashboard</H2>
     <H4 mt="xl">Needs attention</H4>
     <Grid>
       <Card alert label="Help requests waiting" value={data.helpOpen} href={list('AssistRequest')}/>
