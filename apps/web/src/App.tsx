@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, messageOf, readAuth, writeAuth } from './api';
-import { BankPage, Dashboard, navigate, PracticePage, ResultsPage } from './pages';
+import { BankPage, Dashboard, navigate, PracticePage, ResultsPage, ScienceClassPage } from './pages';
 import { ResultPage, SessionPage } from './session';
 import { listSessions, metaGet, metaPut, queueCount, requestSubmit, syncQueue } from './storage';
 import type { AuthState, ExamBody, HistoryItem, SavedSession } from './types';
@@ -24,6 +24,7 @@ const links = [
   { route: 'overview', label: 'Dashboard', icon: 'grid' },
   { route: 'practice', label: 'Practice', icon: 'clipboard' },
   { route: 'bank', label: 'Question bank', icon: 'book' },
+  { route: 'science-class', label: 'Science class', icon: 'flask' },
   { route: 'results', label: 'My results', icon: 'chart' },
   { route: 'services', label: 'All services', icon: 'grid' },
   { route: 'help', label: 'Student help desk', icon: 'help' },
@@ -39,7 +40,7 @@ const links = [
 ];
 const navigationGroups = [
   { label: 'Overview', routes: ['overview'] },
-  { label: 'Exam workspace', routes: ['practice', 'bank', 'results'] },
+  { label: 'Exam workspace', routes: ['practice', 'bank', 'science-class', 'results'] },
   { label: 'Learning centre', routes: ['help', 'teachers', 'library', 'news'] },
   { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu', 'services'] },
   { label: 'Account', routes: ['wallet', 'orders'] },
@@ -168,6 +169,7 @@ export default function App() {
   let content;
   if (section === 'practice') content = <PracticePage catalog={catalog} selectedExam={selectedExam} setSelectedExam={changeExam} preset={practicePreset} auth={auth} onAuth={openAuth}/>;
   else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
+  else if (section === 'science-class') content = <ScienceClassPage/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
   else if (section === 'services') content = <ResultServicesPage parts={route.split('/')} auth={auth} onAuth={openAuth}/>;
   else if (section === 'help') content = <HelpPage auth={auth} onAuth={openAuth}/>;

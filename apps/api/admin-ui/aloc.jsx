@@ -4,6 +4,8 @@ import { Box, H2, H4, Text, Label, Input, Select, Button, MessageBox, Table, Tab
 
 const api = new ApiClient();
 const initial = { subject: '', examType: 'jamb', year: '', limit: '15', cursor: '', commit: false, publish: false };
+const examOptions = [{ value: 'jamb', label: 'JAMB' }, { value: 'waec', label: 'WAEC' }, { value: 'neco', label: 'NECO' }];
+const subjectOptions = ['mathematics', 'english language', 'physics', 'chemistry', 'biology', 'economics', 'government', 'literature in english', 'commerce', 'financial accounting', 'geography', 'agricultural science'].map(value => ({ value, label: value.replace(/\b\w/g, letter => letter.toUpperCase()) }));
 export default function AlocImportPage() {
   const [form, setForm] = useState(initial);
   const [data, setData] = useState(null);
@@ -19,8 +21,8 @@ export default function AlocImportPage() {
   return <Box p="xl"><Box variant="container"><H2>ALOC question import</H2><Text mb="xl">Preview ALOC questions, then import a reviewed page into the local question bank. Draft is the safe default.</Text>
     {error && <MessageBox mb="lg" variant="danger" message={error}/>} {data?.error && <MessageBox mb="lg" variant="danger" message={data.error}/>} {data?.committed && <MessageBox mb="lg" variant="success" message={`Imported ${data.created || 0} new and ${data.updated || 0} updated questions.`}/>} 
     <Box style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }} mb="lg">
-      <Box><Label>Exam type</Label><Select value={form.examType} onChange={e => setForm({ ...form, examType: e.target.value })}><option value="jamb">JAMB</option><option value="waec">WAEC</option><option value="neco">NECO</option></Select></Box>
-      <Box><Label>Subject</Label><Input placeholder="mathematics" value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })}/></Box>
+      <Box><Label>Exam type</Label><Select isSearchable={false} options={examOptions} value={examOptions.find(option => option.value === form.examType) || null} onChange={option => setForm({ ...form, examType: option?.value || '' })}/></Box>
+      <Box><Label>Subject</Label><Select isClearable isSearchable options={subjectOptions} placeholder="Choose a subject" value={subjectOptions.find(option => option.value === form.subject) || null} onChange={option => setForm({ ...form, subject: option?.value || '' })}/></Box>
       <Box><Label>Year</Label><Input type="number" min="1990" max="2030" placeholder="2019" value={form.year} onChange={e => setForm({ ...form, year: e.target.value })}/></Box>
       <Box><Label>Page size</Label><Input type="number" min="1" max="15" value={form.limit} onChange={e => setForm({ ...form, limit: e.target.value })}/></Box>
     </Box>

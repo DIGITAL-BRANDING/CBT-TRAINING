@@ -55,18 +55,25 @@ const jambObjectivePdfs = [
   { subject: 'Economics', group: 'Commercial', file: 'JAMB-Economics-2015-Objective-StudentFirst.pdf' },
   { subject: 'Financial Accounting', group: 'Commercial', file: 'JAMB-Financial-Accounting-2015-Objective-StudentFirst.pdf' },
 ] as const;
-function JambObjectiveResources() {
-  const [group, setGroup] = useState<'All' | 'Science' | 'Arts' | 'Commercial'>('All');
-  const resources = group === 'All' ? jambObjectivePdfs : jambObjectivePdfs.filter(item => item.group === group);
-  return <section className="page-section jamb-resources">
-    <SectionHeading title="JAMB objective questions" description="Open a subject pack and practise with the 2015 objective questions."/>
-    <div className="resource-filters" role="tablist" aria-label="JAMB question groups">{(['All', 'Science', 'Arts', 'Commercial'] as const).map(item => <button key={item} className={group === item ? 'active' : ''} role="tab" aria-selected={group === item} onClick={() => setGroup(item)}>{item}</button>)}</div>
-    <div className="resource-grid">{resources.map(item => <article className="resource-card" key={item.file}>
-      <span className={'resource-icon ' + item.group.toLowerCase()}><Icon name={item.group === 'Science' ? 'flask' : item.group === 'Arts' ? 'book' : 'chart'} size={20}/></span>
-      <div className="resource-card-copy"><span className="resource-group">{item.group}</span><h3>{item.subject}</h3><p>JAMB 2015 objective questions</p></div>
-      <div className="resource-actions"><a href={'/docs/' + item.file} target="_blank" rel="noopener noreferrer" className="resource-open">Open PDF <Icon name="external" size={14}/></a><a href={'/docs/' + item.file} download className="resource-download" aria-label={'Download ' + item.subject + ' questions'}><Icon name="download" size={16}/></a></div>
+const scienceObjectivePdfs = jambObjectivePdfs.filter(item => item.group === 'Science');
+
+export function ScienceClassPage() {
+  const [active, setActive] = useState<typeof scienceObjectivePdfs[number] | null>(null);
+  return <div className="content-page directory-page science-class-page">
+    <div className="page-title"><span className="eyebrow">SCIENCE CLASS</span><h1>Science Class</h1><p>Read Biology, Chemistry, Mathematics and Physics objective packs inside the browser.</p></div>
+    <section className="panel science-class-note"><Icon name="flask" size={22}/><div><strong>Study in one place</strong><p>Choose a subject below. The pack opens in the in-browser reader; there is no download button on this page.</p></div></section>
+    <div className="resource-grid science-resource-grid">{scienceObjectivePdfs.map(item => <article className="resource-card" key={item.file}>
+      <span className="resource-icon science"><Icon name="flask" size={20}/></span>
+      <div className="resource-card-copy"><span className="resource-group">Science · JAMB</span><h3>{item.subject}</h3><p>2015 objective questions</p></div>
+      <div className="resource-actions"><button type="button" className="resource-open" onClick={() => setActive(item)}>Read in browser <Icon name="external" size={14}/></button></div>
     </article>)}</div>
-  </section>;
+    {active && <div className="pdf-reader-overlay" role="dialog" aria-modal="true" aria-label={active.subject + ' questions'}>
+      <button className="pdf-reader-backdrop" aria-label="Close reader" onClick={() => setActive(null)}/>
+      <section className="pdf-reader"><header><div><span className="eyebrow">SCIENCE CLASS</span><h2>{active.subject}</h2></div><button className="icon-button" aria-label="Close reader" onClick={() => setActive(null)}><Icon name="close" size={20}/></button></header>
+        <iframe title={active.subject + ' objective questions'} src={'/docs/' + active.file + '#toolbar=0&navpanes=0&scrollbar=1'}/>
+      </section>
+    </div>}
+  </div>;
 }
 export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: HistoryItem[]; queued: number; auth: AuthState | null; onExam: (code: string) => void; onAuth: () => void }) {
   const { dashboard } = usePortalContent();
@@ -107,6 +114,7 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
     </section>}
     <section className="page-section"><SectionHeading title="Learning centre" description="Teachers, books, help with school tasks and education news."/>
       <div className="vtu-grid">{[
+        { route: 'science-class', icon: 'flask', title: 'Science Class', text: 'Read Biology, Chemistry, Mathematics and Physics packs in your browser.' },
         { route: 'help', icon: 'help', title: 'Student help desk', text: 'Get help checking results and completing applications.' },
         { route: 'teachers', icon: 'user', title: 'Teachers', text: 'Book extra lessons or apply to teach.' },
         { route: 'library', icon: 'book', title: 'Books & novels', text: 'Read textbooks, study guides and novels.' },
@@ -115,7 +123,6 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
         <span className="service-link-icon"><Icon name={item.icon} size={24}/></span><h2>{item.title}</h2><p>{item.text}</p>
       </a>)}</div>
     </section>
-    <JambObjectiveResources/>
     {dashboard.showServices && <ServicesPanel/>}
     {dashboard.showActivity && <section className="page-section"><SectionHeading title="Recent activity" description="Your latest practice and exam sessions." action={<button className="text-button" onClick={() => navigate('results')}>View all <Icon name="arrow" size={16}/></button>}/>
       <div className="panel">{history.length ? <HistoryList items={history.slice(0, 4)}/> :
