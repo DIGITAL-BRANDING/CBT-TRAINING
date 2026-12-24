@@ -1,12 +1,18 @@
-import { Body, Controller, Get, Patch, Post, ConflictException } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
-import { LoginDto, RegisterDto, UpdateProfileDto } from './auth.dto';
-import { normalizePhone } from '../common/phone';
-import { Prisma } from '@prisma/client';
+import {
+  ChangePasswordDto, ContactVerificationConfirmDto, ContactVerificationRequestDto, LoginDto, LogoutDto, RefreshTokenDto,
+  RegisterDto, UpdateProfileDto,
+} from './auth.dto';
+
+function requestMeta(req: Request) {
+  return { ipAddress: req.ip, userAgent: req.get('user-agent') || undefined };
+}
 
 @ApiTags('auth')
 @Controller('auth')
@@ -14,34 +20,50 @@ export class AuthController {
   constructor(private auth: AuthService, private prisma: PrismaService) {}
 
   @Post('register') @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  register(@Body() dto: RegisterDto) {
-    return this.auth.register(dto);
+  register(@Body() dto: RegisterDto, @Req() req: Request) {
+    return this.auth.register(dto, requestMeta(req));
   }
 
   @Post('login') @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  login(@Body() dto: LoginDto) {
-    return this.auth.login(dto);
+  login(@Body() dto: LoginDto, @Req() req: Request) {
+    return this.auth.login(dto, requestMeta(req));
+  }
+
+  @Post('refresh') @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
+    return this.auth.refresh(dto.refreshToken, requestMeta(req));
+  }
+
+  @Post('logout') @Auth()
+  logout(@CurrentUser() user: AuthUser, @Body() dto: LogoutDto, @Req() req: Request) {
+    return this.auth.logout(user.id, dto.refreshToken, requestMeta(req));
   }
 
   @Get('me') @Auth()
   me(@CurrentUser() user: AuthUser) {
     return this.prisma.user.findUnique({
       where: { id: user.id },
-      select: { id: true, name: true, email: true, phone: true, role: true },
+      select: { id: true, name: true, email: true, phone: true, role: true, emailVerifiedAt: true, phoneVerifiedAt: true },
     });
   }
 
   @Patch('profile') @Auth()
-  async updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
-    try {
-      return await this.prisma.user.update({ where: { id: user.id }, data: {
-        email: dto.email.trim().toLowerCase(), phone: normalizePhone(dto.phone),
-      }, select: { id: true, name: true, email: true, phone: true, role: true } });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('This email address or phone number is already linked to another account.');
-      }
-      throw error;
-    }
+  updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto, @Req() req: Request) {
+    return this.auth.updateProfile(user.id, dto, requestMeta(req));
+  }
+
+  @Post('verification/request') @Auth() @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  requestVerification(@CurrentUser() user: AuthUser, @Body() dto: ContactVerificationRequestDto, @Req() req: Request) {
+    return this.auth.requestVerification(user.id, dto, requestMeta(req));
+  }
+
+  @Post('verification/confirm') @Auth() @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  confirmVerification(@CurrentUser() user: AuthUser, @Body() dto: ContactVerificationConfirmDto, @Req() req: Request) {
+    return this.auth.confirmVerification(user.id, dto, requestMeta(req));
+  }
+
+  @Post('password/change') @Auth() @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto, @Req() req: Request) {
+    return this.auth.changePassword(user.id, dto, requestMeta(req));
   }
 }

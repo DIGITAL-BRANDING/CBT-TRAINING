@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Module, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Auth } from '../common/auth.decorators';
+import { AuthWithPermissions, PERMISSIONS } from '../common/permissions';
 import { PricingDto } from './pricing.dto';
 import { PricingService } from './pricing.service';
 
@@ -17,10 +17,10 @@ class PricingController {
     return { airtimePercent, lessonCommissionPercent };
   }
 
-  @Get('admin') @Auth(Role.ADMIN)
+  @Get('admin') @AuthWithPermissions([PERMISSIONS.PRICING_MANAGE], Role.ADMIN)
   all() { return this.pricing.get(); }
 
-  @Put('admin') @Auth(Role.ADMIN)
+  @Put('admin') @AuthWithPermissions([PERMISSIONS.PRICING_MANAGE], Role.ADMIN)
   save(@Body() dto: PricingDto) { return this.pricing.save(dto); }
 }
 

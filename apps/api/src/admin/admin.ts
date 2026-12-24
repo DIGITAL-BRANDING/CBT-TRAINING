@@ -14,6 +14,7 @@ import { buildResources } from './resources';
 import { safeResource } from './safe-resource';
 import { createSessionStore } from './session-store';
 import { dashboardStats, operationalReports } from './stats';
+import { AlocService } from '../aloc/aloc.service';
 
 export const ADMIN_PATH = '/admin';
 
@@ -46,7 +47,7 @@ export async function mountAdminPanel(app: INestApplication) {
       language: 'en',
       translations: { en: {
         components: { Login: { welcomeHeader: 'Kindness CBT', welcomeMessage: 'Staff sign in. Manage students, teachers, content and services.' } },
-        pages: { 'profit-pricing': 'Profit and pricing', reports: 'Operational reports' },
+        pages: { 'profit-pricing': 'Profit and pricing', reports: 'Operational reports', 'aloc-import': 'ALOC question import' },
         properties: { priceKobo: 'Price', feeKobo: 'Fee per lesson', totalKobo: 'Total', commissionKobo: 'Commission', balanceKobo: 'Balance', amountKobo: 'Amount', paidKobo: 'Paid' },
       } },
     },
@@ -71,6 +72,23 @@ export async function mountAdminPanel(app: INestApplication) {
         component: components.Reports,
         icon: 'BarChart2',
         handler: async (_request: unknown, _response: unknown, context: any) => operationalReports(db, context.currentAdmin.role),
+      },
+      'aloc-import': {
+        component: components.Aloc,
+        icon: 'CloudDownload',
+        handler: async (request: any, _response: unknown, context: any) => {
+          const aloc = app.get(AlocService, { strict: false });
+          if (context.currentAdmin?.role !== 'ADMIN' && context.currentAdmin?.role !== 'EDITOR') return { error: 'Staff access is required.' };
+          if (request.method !== 'post') return { configured: aloc.configured };
+          const payload = request.payload || {};
+          const dto = {
+            subject: payload.subject || undefined, examType: payload.examType || undefined,
+            year: payload.year ? Number(payload.year) : undefined, limit: payload.limit ? Number(payload.limit) : 15,
+            cursor: payload.cursor || undefined, contentSource: 'historical',
+            commit: payload.mode === 'import', publish: payload.publish === true || payload.publish === 'true', strict: true,
+          } as any;
+          return payload.mode === 'import' ? aloc.importPage(context.currentAdmin.id, dto) : aloc.preview(dto);
+        },
       },
     },
     resources: buildResources({

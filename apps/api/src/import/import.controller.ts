@@ -2,7 +2,8 @@ import { Controller, Get, Header, Post, Query, BadRequestException, UploadedFile
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
+import { AuthUser, CurrentUser } from '../common/auth.decorators';
+import { AuthWithPermissions, PERMISSIONS } from '../common/permissions';
 import { ImportQueryDto } from './import-query.dto';
 import { ImportService } from './import.service';
 import { TEMPLATE_CSV } from './import.template';
@@ -12,7 +13,7 @@ import { TEMPLATE_CSV } from './import.template';
 export class ImportController {
   constructor(private svc: ImportService) {}
 
-  @Get('template') @Auth(Role.ADMIN, Role.EDITOR)
+  @Get('template') @AuthWithPermissions([PERMISSIONS.QUESTIONS_IMPORT], Role.ADMIN, Role.EDITOR)
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="kindness-cbt-questions-template.csv"')
   template() {
@@ -20,7 +21,7 @@ export class ImportController {
   }
 
   /** Bulk-import questions from .csv or .xlsx. Dry run by default. */
-  @Post('questions') @Auth(Role.ADMIN, Role.EDITOR)
+  @Post('questions') @AuthWithPermissions([PERMISSIONS.QUESTIONS_IMPORT], Role.ADMIN, Role.EDITOR)
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))

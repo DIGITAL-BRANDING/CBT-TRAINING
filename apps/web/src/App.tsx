@@ -136,7 +136,10 @@ export default function App() {
     if (authDestination) navigate(authDestination);
     setAuthDestination(null);
   }
-  function signOut() { writeAuth(null); setAuth(null); setAccountOpen(false); navigate(''); }
+  function signOut() {
+    if (auth) void api('/auth/logout', { token: auth.token, method: 'POST', body: { refreshToken: auth.refreshToken } }).catch(() => {});
+    writeAuth(null); setAuth(null); setAccountOpen(false); navigate('');
+  }
   function selectExam(code: string, preset: PracticePreset | null = null) {
     setSelectedExam(code); setPracticePreset(preset); navigate('practice');
   }
@@ -174,7 +177,7 @@ export default function App() {
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
-  else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth} onProfileSaved={user => {
+  else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth} onSignedOut={signOut} onProfileSaved={user => {
     if (!auth) return;
     const updated = { ...auth, user }; writeAuth(updated); setAuth(updated);
   }}/>;

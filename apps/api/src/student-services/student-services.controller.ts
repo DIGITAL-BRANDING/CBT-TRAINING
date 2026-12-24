@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestj
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
+import { AuthWithPermissions, PERMISSIONS } from '../common/permissions';
 import { CreateServiceOrderDto } from './student-services.dto';
 import { KtechService, NETWORKS } from './ktech.service';
 import { StudentServicesService } from './student-services.service';
@@ -44,7 +45,7 @@ export class StudentServicesController {
   @Post('orders/:id/retry') @Auth()
   retry(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.retry(id, user.id).then(forStudent); }
 
-  @Get('admin/orders') @Auth(Role.ADMIN, Role.EDITOR)
+  @Get('admin/orders') @AuthWithPermissions([PERMISSIONS.SERVICES_READ], Role.ADMIN, Role.EDITOR)
   allOrders() { return this.services.all(); }
 
 }

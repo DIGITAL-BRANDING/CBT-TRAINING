@@ -4,7 +4,7 @@ import { Reflector } from '@nestjs/core';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 
-const ROLES_KEY = 'roles';
+export const ROLES_KEY = 'roles';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {}

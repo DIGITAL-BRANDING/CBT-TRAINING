@@ -28,8 +28,8 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
     try {
       let auth: AuthState;
       if (register) {
-        const response = await api<{ accessToken: string; user: User }>('/auth/register', { method: 'POST', body: { name: name.trim(), [identifier.includes('@') ? 'email' : 'phone']: identifier.trim(), password } });
-        auth = { token: response.accessToken, user: response.user };
+        const response = await api<{ accessToken: string; refreshToken: string; user: User }>('/auth/register', { method: 'POST', body: { name: name.trim(), [identifier.includes('@') ? 'email' : 'phone']: identifier.trim(), password } });
+        auth = { token: response.accessToken, refreshToken: response.refreshToken, user: response.user };
       } else {
         auth = await signIn(identifier.trim(), password);
       }

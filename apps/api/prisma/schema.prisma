@@ -50,6 +50,8 @@ model User {
   name         String
   email        String?       @unique
   phone        String?       @unique
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
   passwordHash String
   role         Role          @default(STUDENT)
   createdAt    DateTime      @default(now())
@@ -61,6 +63,79 @@ model User {
   teacherProfile TeacherProfile?
   lessonRequests LessonRequest[]
   bookPurchases  BookPurchase[]
+  refreshSessions RefreshSession[]
+  contactVerifications ContactVerification[]
+  auditEvents    AuditEvent[]
+}
+
+model Permission {
+  code        String           @id
+  description String
+  createdAt   DateTime         @default(now())
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  id             String     @id @default(uuid())
+  role           Role
+  permissionCode String
+  createdAt      DateTime   @default(now())
+  permission     Permission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+
+  @@unique([role, permissionCode])
+  @@index([role])
+}
+
+model RefreshSession {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+}
+
+enum VerificationChannel {
+  EMAIL
+  PHONE
+}
+
+model ContactVerification {
+  id          String             @id @default(uuid())
+  userId      String
+  channel     VerificationChannel
+  destination String
+  tokenHash   String             @unique
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, channel, verifiedAt])
+  @@index([expiresAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
 }
 
 enum WalletTransactionKind {

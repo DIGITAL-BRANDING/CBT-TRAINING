@@ -3,7 +3,31 @@ export const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
-export async function api<T>(path: string, options: { token?: string; method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+type ApiOptions = { token?: string; method?: string; body?: unknown; timeoutMs?: number; retryOnUnauthorized?: boolean };
+let refreshing: Promise<AuthState | null> | null = null;
+
+async function rotateAccessToken(): Promise<AuthState | null> {
+  const current = readAuth();
+  if (!current?.refreshToken) return null;
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const response = await fetch(API_BASE + '/auth/refresh', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: current.refreshToken }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.accessToken || !data?.refreshToken) { writeAuth(null); return null; }
+        const next = { token: data.accessToken, refreshToken: data.refreshToken, user: data.user || current.user } as AuthState;
+        writeAuth(next);
+        return next;
+      } catch { return null; }
+    })().finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), options.timeoutMs || 20000);
   try {
@@ -14,6 +38,10 @@ export async function api<T>(path: string, options: { token?: string; method?: s
       body: form ? options.body as FormData : options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal
     });
+    if (response.status === 401 && options.token && options.retryOnUnauthorized !== false && !path.startsWith('/auth/')) {
+      const next = await rotateAccessToken();
+      if (next && next.token !== options.token) return api<T>(path, { ...options, token: next.token, retryOnUnauthorized: false });
+    }
     const data = await response.json().catch(() => null);
     if (!response.ok) {
       const message = Array.isArray(data?.message) ? data.message.join('. ') : data?.message;
@@ -31,9 +59,8 @@ export function writeAuth(auth: AuthState | null) {
   if (auth) localStorage.setItem(AUTH_KEY, JSON.stringify(auth)); else localStorage.removeItem(AUTH_KEY);
 }
 export async function signIn(identifier: string, password: string): Promise<AuthState> {
-  const login = await api<{ accessToken: string }>('/auth/login', { method: 'POST', body: { identifier, password } });
-  const user = await api<User>('/auth/me', { token: login.accessToken });
-  return { token: login.accessToken, user };
+  const login = await api<{ accessToken: string; refreshToken: string; user: User }>('/auth/login', { method: 'POST', body: { identifier, password } });
+  return { token: login.accessToken, refreshToken: login.refreshToken, user: login.user };
 }
 export function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';

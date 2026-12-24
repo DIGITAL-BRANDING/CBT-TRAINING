@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from 
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Auth } from '../common/auth.decorators';
+import { AuthWithPermissions, PERMISSIONS } from '../common/permissions';
 import { CheckAnswerDto, QueryQuestionsDto, SetStatusDto } from './questions.dto';
 import { QuestionsService } from './questions.service';
 
@@ -21,7 +22,7 @@ export class QuestionsController {
   }
 
   /** Editors review imported DRAFT questions and publish them. */
-  @Patch('admin/questions/:id/status') @Auth(Role.ADMIN, Role.EDITOR)
+  @Patch('admin/questions/:id/status') @AuthWithPermissions([PERMISSIONS.QUESTIONS_PUBLISH], Role.ADMIN, Role.EDITOR)
   setStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetStatusDto) {
     return this.svc.setStatus(id, dto.status);
   }

@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @IsString() @MinLength(2) @MaxLength(80)
@@ -27,4 +27,35 @@ export class LoginDto {
 export class UpdateProfileDto {
   @IsEmail() @MaxLength(254) email: string;
   @Matches(/^\+?[0-9\s()-]{10,18}$/, { message: 'phone is not valid' }) phone: string;
+}
+
+export class RefreshTokenDto {
+  @IsString() @MinLength(32) @MaxLength(256)
+  refreshToken: string;
+}
+
+export class LogoutDto {
+  @IsOptional() @IsString() @MaxLength(256)
+  refreshToken?: string;
+}
+
+export class ContactVerificationRequestDto {
+  @IsIn(['EMAIL', 'PHONE'])
+  channel: 'EMAIL' | 'PHONE';
+}
+
+export class ContactVerificationConfirmDto {
+  @IsIn(['EMAIL', 'PHONE'])
+  channel: 'EMAIL' | 'PHONE';
+
+  @IsString() @Matches(/^\d{6}$/)
+  code: string;
+}
+
+export class ChangePasswordDto {
+  @IsString() @MinLength(8) @MaxLength(72)
+  currentPassword: string;
+
+  @IsString() @MinLength(8) @MaxLength(72)
+  newPassword: string;
 }

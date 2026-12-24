@@ -13,6 +13,8 @@ import { StudentServicesModule } from './student-services/student-services.modul
 import { WalletModule } from './wallet/wallet.module';
 import { LearningModule } from './learning/learning.module';
 import { PricingModule } from './pricing/pricing.module';
+import { PermissionsGuard } from './common/permissions';
+import { AlocModule } from './aloc/aloc.module';
 
 @Module({
   imports: [
@@ -28,8 +30,12 @@ import { PricingModule } from './pricing/pricing.module';
     WalletModule,
     PricingModule,
     LearningModule,
+    AlocModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    PermissionsGuard,
+  ],
 })
 export class AppModule {}

@@ -164,6 +164,12 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
       sort: { sortBy: 'startedAt', direction: 'desc' },
     }),
 
+    resource('Permission', 'Security', isAdmin, { listProperties: ['code', 'description', 'createdAt'] }),
+    resource('RolePermission', 'Security', isAdmin, { listProperties: ['role', 'permissionCode', 'createdAt'] }),
+    resource('AuditEvent', 'Security', isAdmin, { listProperties: ['action', 'entityType', 'entityId', 'actor', 'createdAt'], sort: { sortBy: 'createdAt', direction: 'desc' } }),
+    resource('RefreshSession', 'Security', isAdmin, { listProperties: ['user', 'expiresAt', 'revokedAt', 'lastUsedAt', 'userAgent', 'createdAt'], sort: { sortBy: 'createdAt', direction: 'desc' } }),
+    resource('ContactVerification', 'Security', isAdmin, { listProperties: ['user', 'channel', 'destination', 'expiresAt', 'verifiedAt', 'createdAt'], sort: { sortBy: 'createdAt', direction: 'desc' } }),
+
     resource('Wallet', 'Money (view only)', isAdmin, { listProperties: ['user', 'balanceKobo', 'updatedAt'], properties: money('balanceKobo') }),
     resource('WalletTransaction', 'Money (view only)', isAdmin, { listProperties: ['wallet', 'description', 'reference', 'providerReference', 'kind', 'status', 'amountKobo', 'createdAt'], properties: money('amountKobo'), sort: { sortBy: 'createdAt', direction: 'desc' } }),
     resource('BookPurchase', 'Money (view only)', isAdmin, { properties: money('paidKobo') }),

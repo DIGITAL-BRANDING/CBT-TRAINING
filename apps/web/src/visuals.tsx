@@ -27,6 +27,7 @@ const paths: Record<string, ReactNode> = {
   check: <path d="m5 12 4 4L19 6"/>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,
   user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4 3.4-6 8-6s7.4 2 8 6"/></>,
+  lock: <><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>,
   logout: <><path d="M10 4H5v16h5M13 8l4 4-4 4M8 12h9"/></>,
   refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 9a8 8 0 0 1 14-2l1 5M4 12l1 5a8 8 0 0 0 14-2"/></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></>,

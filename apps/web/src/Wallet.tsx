@@ -10,7 +10,7 @@ type Overview = { balanceKobo: number; accounts: Account[]; transactions: Tx[]; 
 const naira = (kobo: number) => '₦' + (kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function detailsOf(value: unknown) { return value && typeof value === 'object' ? value as Record<string, unknown> : {}; }
 
-export function WalletPage({ auth, onAuth, onProfileSaved }: { auth: AuthState | null; onAuth: () => void; onProfileSaved: (user: User) => void }) {
+export function WalletPage({ auth, onAuth, onProfileSaved, onSignedOut }: { auth: AuthState | null; onAuth: () => void; onProfileSaved: (user: User) => void; onSignedOut: () => void }) {
   const [data, setData] = useState<Overview | null>(null);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [amount, setAmount] = useState('1000');
@@ -19,6 +19,7 @@ export function WalletPage({ auth, onAuth, onProfileSaved }: { auth: AuthState |
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [contact, setContact] = useState({ email: auth?.user.email || '', phone: auth?.user.phone || '' });
+  const [password, setPassword] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const token = auth?.token;
   const load = useCallback(async () => {
     if (!token) return;
@@ -81,6 +82,18 @@ export function WalletPage({ auth, onAuth, onProfileSaved }: { auth: AuthState |
     } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
   }
 
+  async function changePassword(event: React.FormEvent) {
+    event.preventDefault(); if (!token) return;
+    if (password.newPassword !== password.confirm) { setError('The new passwords do not match.'); return; }
+    setBusy('password'); setError(''); setNotice('');
+    try {
+      await api('/auth/password/change', { token, method: 'POST', body: { currentPassword: password.currentPassword, newPassword: password.newPassword } });
+      setPassword({ currentPassword: '', newPassword: '', confirm: '' });
+      setNotice('Password changed. Sign in again to continue.');
+      window.setTimeout(onSignedOut, 700);
+    } catch (e) { setError(messageOf(e)); } finally { setBusy(''); }
+  }
+
   if (!auth) return <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>Your wallet</h1><p>Sign in to view your balance, fund your account and make bank transfers.</p></div><section className="panel service-detail"><h2>Sign in to continue</h2><button className="button primary" onClick={onAuth}>Sign in</button></section></div>;
 
   return <div className="content-page wallet-page">
@@ -92,6 +105,12 @@ export function WalletPage({ auth, onAuth, onProfileSaved }: { auth: AuthState |
         <label>Phone number<input type="tel" inputMode="tel" autoComplete="tel-national" required pattern="\+?[0-9\s()-]{10,18}" value={contact.phone} onChange={e => setContact({ ...contact, phone: e.target.value })} placeholder="08012345678"/></label>
         <button className="button primary" disabled={busy === 'profile'}>{busy === 'profile' ? 'Saving details…' : 'Save and get account numbers'} <Icon name="arrow" size={16}/></button></form>
     </section>}
+    <section className="panel wallet-panel wallet-contact"><div className="section-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div><Icon name="lock" size={22}/></div><p>Changing your password signs out all other active sessions.</p>
+      <form className="wallet-form wallet-contact-form" onSubmit={changePassword}><label>Current password<input type="password" required minLength={8} value={password.currentPassword} onChange={e => setPassword({ ...password, currentPassword: e.target.value })}/></label>
+        <label>New password<input type="password" required minLength={8} value={password.newPassword} onChange={e => setPassword({ ...password, newPassword: e.target.value })}/></label>
+        <label>Confirm new password<input type="password" required minLength={8} value={password.confirm} onChange={e => setPassword({ ...password, confirm: e.target.value })}/></label>
+        <button className="button secondary" disabled={busy === 'password'}>{busy === 'password' ? 'Changing password…' : 'Change password'} <Icon name="arrow" size={16}/></button></form>
+    </section>
     <section className="wallet-balance"><span className="eyebrow">AVAILABLE BALANCE</span><strong>{naira(data?.balanceKobo || 0)}</strong><span>Kindness CBT student wallet</span>
       {data?.accounts.length ? <div className="balance-accounts"><div className="balance-accounts-heading"><span className="eyebrow">YOUR BANK ACCOUNTS</span><span>Transfer in to fund your wallet</span></div><div className="balance-account-list">{data.accounts.map((a, i) => { const number = a.account_number || a.accountNumber; return <article key={(number || '') + i}><div><span>{a.bank_name || a.bankName || 'KatPay account'}</span><b>{number || 'Unavailable'}</b><small>{a.account_name || a.accountName || auth.user.name}</small></div><button type="button" aria-label={'Copy ' + (a.bank_name || a.bankName || 'bank') + ' account number'} onClick={() => number && void navigator.clipboard.writeText(number)}><Icon name="clipboard" size={16}/><span>Copy</span></button></article>; })}</div><small className="balance-account-note">Use Fund wallet below for automatically verified deposits. Transfers to these permanent account numbers may need manual verification.</small></div> : <div className="balance-accounts-empty"><Icon name="briefcase" size={18}/><span>{data?.katpayConfigured ? 'Your KatPay account numbers will appear here when ready.' : 'Your account numbers will appear here after KatPay is configured.'}</span></div>}
       <button className="button secondary" onClick={() => void load()} disabled={!!busy}><Icon name="refresh" size={16}/> Refresh</button></section>

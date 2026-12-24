@@ -2,7 +2,7 @@
  * The panel's rules are enforced here, at the data layer, not by hiding form fields: a hand-crafted request
  * can send any field, so only the listed ones are ever written and secrets are never read out.
  */
-export const SECRET_FIELDS = ['passwordHash', 'providerData', 'content'];
+export const SECRET_FIELDS = ['passwordHash', 'providerData', 'content', 'tokenHash'];
 
 export const WRITABLE: Record<string, string[]> = {
   User: ['name', 'role'],

@@ -23,9 +23,12 @@ Students cannot sign in.
 
 - Wallets and transactions are view only. Approving, refunding and releasing use the same services as the app, so money moves once.
 - The **Operational reports** page covers students, CBT sessions, published content, service order statuses, wallet funding, service payments, payouts and stale funding items. The resource list also includes every exam session for support and result investigations.
+- The **ALOC question import** page lets staff preview and import a bounded cursor page from ALOC into the local question bank. Imports use the existing dry-run/DRAFT/publish workflow.
+- The **Security** section is read-only and exposes the permission catalogue and audit events without exposing password hashes, refresh-token hashes or provider payloads.
 - Only listed fields can be written (`src/admin/safe-resource.ts`). Password hashes, result PIN data and book text are never sent to the panel.
 - Sessions last 8 hours, are stored in the database and use a `SameSite=Strict` cookie. A removed or demoted staff member loses access on the next request.
 - Sign-in attempts are limited per address.
+- API access tokens are short-lived and refresh sessions rotate on use. A password change revokes all active refresh sessions.
 
 ## Still done on the website's `/board` page
 

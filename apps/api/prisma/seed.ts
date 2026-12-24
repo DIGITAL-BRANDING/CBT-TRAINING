@@ -15,6 +15,14 @@ const SUBJECTS: [string, string][] = [
   ['BIO', 'Biology'], ['ECO', 'Economics'], ['GOV', 'Government'], ['LIT', 'Literature in English'],
   ['GEO', 'Geography'], ['AGR', 'Agricultural Science'], ['COM', 'Commerce'], ['ACC', 'Financial Accounting'],
 ];
+const PERMISSIONS: Array<[string, string]> = [
+  ['admin.access', 'Access staff administration tools'], ['users.manage', 'View and manage user and staff accounts'],
+  ['questions.import', 'Import question files'], ['questions.publish', 'Publish or archive questions'],
+  ['content.manage', 'Manage books, news and learning content'], ['services.read', 'View service orders and requests'],
+  ['services.manage', 'Manage paid student services'], ['pricing.manage', 'Change platform pricing'],
+  ['finance.read', 'View wallet and financial reports'], ['finance.manage', 'Approve or reconcile financial operations'],
+  ['teachers.manage', 'Review teachers and resolve lessons'], ['reports.read', 'View operational reports'],
+];
 
 async function main() {
   // Checked before anything is written.
@@ -26,6 +34,17 @@ async function main() {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing && existing.role !== Role.ADMIN) {
     throw new Error(`${email} is already registered as ${existing.role}. Run "npm run admin:create" to make it an administrator with a new password.`);
+  }
+
+  for (const [code, description] of PERMISSIONS) {
+    await prisma.permission.upsert({ where: { code }, update: { description }, create: { code, description } });
+  }
+  const allPermissions = await prisma.permission.findMany({ select: { code: true } });
+  for (const permission of allPermissions) {
+    await prisma.rolePermission.upsert({ where: { role_permissionCode: { role: Role.ADMIN, permissionCode: permission.code } }, update: {}, create: { role: Role.ADMIN, permissionCode: permission.code } });
+  }
+  for (const code of ['admin.access', 'questions.import', 'questions.publish', 'content.manage', 'services.read']) {
+    await prisma.rolePermission.upsert({ where: { role_permissionCode: { role: Role.EDITOR, permissionCode: code } }, update: {}, create: { role: Role.EDITOR, permissionCode: code } });
   }
 
   for (const [code, name] of [['JAMB', 'Joint Admissions and Matriculation Board'], ['WAEC', 'West African Examinations Council'], ['NECO', 'National Examinations Council']]) {
