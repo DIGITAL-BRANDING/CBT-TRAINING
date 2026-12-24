@@ -1,5 +1,7 @@
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
+export type PublicSignupRole = 'STUDENT' | 'TEACHER' | 'AGENT' | 'GUARDIAN';
+
 export class RegisterDto {
   @IsString() @MinLength(2) @MaxLength(80)
   name: string;
@@ -13,6 +15,10 @@ export class RegisterDto {
 
   @IsString() @MinLength(8) @MaxLength(72)
   password: string;
+
+  /** Public account type. Staff roles cannot be created through registration. */
+  @IsOptional() @IsIn(['STUDENT', 'TEACHER', 'AGENT', 'GUARDIAN'])
+  role?: PublicSignupRole;
 }
 
 export class LoginDto {

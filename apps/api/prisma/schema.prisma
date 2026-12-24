@@ -10,6 +10,9 @@ datasource db {
 
 enum Role {
   STUDENT
+  TEACHER
+  AGENT
+  GUARDIAN
   EDITOR
   ADMIN
 }

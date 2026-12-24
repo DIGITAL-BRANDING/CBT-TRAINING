@@ -4,6 +4,14 @@ import type { AuthState, User } from './types';
 import { BrandMark, Icon } from './visuals';
 import { usePortalContent } from './PortalProvider';
 
+type SignupRole = 'STUDENT' | 'TEACHER' | 'AGENT' | 'GUARDIAN';
+const signupRoles: Array<{ value: SignupRole; title: string; description: string; icon: string }> = [
+  { value: 'STUDENT', title: 'Student', description: 'Practise, learn and track progress', icon: 'book' },
+  { value: 'TEACHER', title: 'Teacher', description: 'Teach students and manage lessons', icon: 'user' },
+  { value: 'AGENT', title: 'Business owner / Reseller', description: 'Sell exam and digital services', icon: 'briefcase' },
+  { value: 'GUARDIAN', title: 'Parent / Guardian', description: 'Support a learner and follow progress', icon: 'users' },
+];
+
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -23,6 +31,7 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
   const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<SignupRole>('STUDENT');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
@@ -30,7 +39,7 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
     try {
       let auth: AuthState;
       if (register) {
-        const response = await api<{ accessToken: string; refreshToken: string; user: User }>('/auth/register', { method: 'POST', body: { name: name.trim(), [identifier.includes('@') ? 'email' : 'phone']: identifier.trim(), password } });
+        const response = await api<{ accessToken: string; refreshToken: string; user: User }>('/auth/register', { method: 'POST', body: { name: name.trim(), [identifier.includes('@') ? 'email' : 'phone']: identifier.trim(), password, role } });
         auth = { token: response.accessToken, refreshToken: response.refreshToken, user: response.user };
       } else {
         auth = await signIn(identifier.trim(), password);
@@ -42,6 +51,7 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
     <div className="auth-intro"><BrandMark size={38}/><p>{register ? 'Save your practice and track your progress.' : 'Sign in to continue your student workspace.'}</p></div>
     <form className="auth-form" onSubmit={submit}>
       {register && <label>Your name<input autoFocus required minLength={2} maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder="Full name"/></label>}
+      {register && <fieldset className="signup-role-field"><legend>What best describes you?</legend><div className="signup-role-grid">{signupRoles.map(item => <button key={item.value} type="button" className={'signup-role-card' + (role === item.value ? ' selected' : '')} aria-pressed={role === item.value} onClick={() => setRole(item.value)}><span><Icon name={item.icon} size={18}/></span><strong>{item.title}</strong><small>{item.description}</small></button>)}</div></fieldset>}
       <label>Email or phone<input autoFocus={!register} required maxLength={120} value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="you@example.com or 080…"/></label>
       <label>Password<input type="password" required minLength={register ? 8 : 1} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)}/></label>
       {error && <p className="error" role="alert">{error}</p>}

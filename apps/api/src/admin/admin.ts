@@ -101,7 +101,7 @@ export async function mountAdminPanel(app: INestApplication) {
   /** The account is re-read on every request, so demoting someone takes effect immediately. */
   const staff = async (id?: string) => {
     const user = id ? await db.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true } }) : null;
-    return user && user.role !== 'STUDENT' ? user : null;
+    return user && (user.role === 'ADMIN' || user.role === 'EDITOR') ? user : null;
   };
 
   const isProd = process.env.NODE_ENV === 'production';
@@ -113,7 +113,7 @@ export async function mountAdminPanel(app: INestApplication) {
       maxRetries: { count: 10, duration: 300 },
       authenticate: async (email: string, password: string) => {
         const user = await db.user.findUnique({ where: { email: String(email || '').trim().toLowerCase() } });
-        if (!user || user.role === 'STUDENT' || !(await bcrypt.compare(String(password || ''), user.passwordHash))) return null;
+        if (!user || !['ADMIN', 'EDITOR'].includes(user.role) || !(await bcrypt.compare(String(password || ''), user.passwordHash))) return null;
         return { id: user.id, email: user.email, title: user.name, role: user.role };
       },
     },

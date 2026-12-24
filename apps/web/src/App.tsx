@@ -13,6 +13,7 @@ import { AdminWorkspace } from './ControlPanel';
 import { usePortalContent } from './PortalProvider';
 import { ExamPinsPage, ServiceOrdersPage, VtuPage } from './ServiceDirectory';
 import { WalletPage } from './Wallet';
+import { AgentDashboard, TeacherDashboard } from './RoleDashboards';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { HelpPage } from './learning/HelpPage';
 import { TeachersPage } from './learning/TeachersPage';
@@ -23,6 +24,8 @@ import './wallet.css';
 
 const links = [
   { route: 'overview', label: 'Dashboard', icon: 'grid' },
+  { route: 'teacher-dashboard', label: 'Teacher dashboard', icon: 'user' },
+  { route: 'agent-dashboard', label: 'Agent dashboard', icon: 'briefcase' },
   { route: 'practice', label: 'Practice', icon: 'clipboard' },
   { route: 'bank', label: 'Question bank', icon: 'book' },
   { route: 'science-class', label: 'Science class', icon: 'flask' },
@@ -46,6 +49,24 @@ const navigationGroups = [
   { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu', 'services'] },
   { label: 'Account', routes: ['wallet', 'orders'] },
 ];
+function dashboardForRole(role?: string) {
+  return role === 'TEACHER' ? 'teacher-dashboard' : role === 'AGENT' ? 'agent-dashboard' : 'overview';
+}
+function navigationForRole(role?: string) {
+  if (role === 'TEACHER') return [
+    { label: 'Overview', routes: ['teacher-dashboard'] },
+    { label: 'Teaching', routes: ['teachers'] },
+    { label: 'Exam workspace', routes: ['practice', 'bank', 'results'] },
+    { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu'] },
+    { label: 'Account', routes: ['wallet', 'orders'] },
+  ];
+  if (role === 'AGENT') return [
+    { label: 'Overview', routes: ['agent-dashboard'] },
+    { label: 'Commerce', routes: ['pins', 'services/check', 'services/jamb', 'vtu'] },
+    { label: 'Account', routes: ['wallet', 'orders'] },
+  ];
+  return navigationGroups;
+}
 function routeFromHash() {
   if (!window.location.hash && /^\/board\/?$/.test(window.location.pathname)) return 'board';
   const route = window.location.hash.replace(/^#\/?/, '');
@@ -62,7 +83,7 @@ export default function App() {
   const [route, setRoute] = useState(routeFromHash);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [authDestination, setAuthDestination] = useState<'overview' | 'practice' | null>(null);
+  const [authDestination, setAuthDestination] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -136,6 +157,7 @@ export default function App() {
   function signedIn(next: AuthState) {
     writeAuth(next); setAuth(next); setAuthOpen(false);
     if (authDestination) navigate(authDestination);
+    else if (route === 'landing' || route === 'board') navigate(dashboardForRole(next.user.role));
     setAuthDestination(null);
   }
   function signOut() {
@@ -151,12 +173,12 @@ export default function App() {
     section === 'services' && route.split('/')[1] === 'token' ? 'pins' :
     section === 'services' && ['check', 'jamb'].includes(route.split('/')[1]) ? route.split('/').slice(0, 2).join('/') : section;
   const title = section === 'session' ? 'Session workspace' : section === 'result' ? 'Session result' : links.find(l => l.route === active)?.label || 'Dashboard';
-  const openAuthMode = (mode: 'login' | 'register', destination: 'overview' | 'practice' | null) => {
+  const openAuthMode = (mode: 'login' | 'register', destination: string | null) => {
     setAuthMode(mode); setAuthDestination(destination); setAuthOpen(true);
   };
   const openAuth = () => openAuthMode('login', null);
   if (section === 'landing') return <>
-    <Landing signedIn={!!auth} onStart={() => openAuthMode('register', 'practice')} onSignIn={() => openAuthMode('login', 'overview')}
+    <Landing signedIn={!!auth} onStart={() => openAuthMode('register', null)} onSignIn={() => openAuthMode('login', null)}
       onWorkspace={() => navigate('overview')} onExam={selectExam} onPractice={selectExam}/>
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </>;
@@ -180,6 +202,8 @@ export default function App() {
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
+  else if (section === 'teacher-dashboard') content = <TeacherDashboard auth={auth} onAuth={openAuth}/>;
+  else if (section === 'agent-dashboard') content = <AgentDashboard auth={auth} onAuth={openAuth}/>;
   else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth} onSignedOut={signOut} onProfileSaved={user => {
     if (!auth) return;
     const updated = { ...auth, user }; writeAuth(updated); setAuth(updated);
@@ -190,8 +214,8 @@ export default function App() {
   return <div className="app-shell">
     {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <aside className={'sidebar ' + (menuOpen ? 'open' : '')}>
-      <button className="brand" onClick={() => navigate('')} aria-label={settings.siteName + ' home'}><BrandMark size={44}/><span><strong>{settings.siteName}</strong><small>STUDENT</small></span></button>
-      <nav className="workspace-nav" aria-label="Workspace navigation">{navigationGroups.map(group => {
+      <button className="brand" onClick={() => navigate(dashboardForRole(auth?.user.role))} aria-label={settings.siteName + ' home'}><BrandMark size={44}/><span><strong>{settings.siteName}</strong><small>{auth?.user.role === 'TEACHER' ? 'TEACHER' : auth?.user.role === 'AGENT' ? 'RESELLER' : 'STUDENT'}</small></span></button>
+      <nav className="workspace-nav" aria-label="Workspace navigation">{navigationForRole(auth?.user.role).map(group => {
         const items = group.routes.filter(path => (path !== 'pins' || services.showTokens) && (path !== 'services/check' || services.showChecking) &&
           (path !== 'services/jamb' || services.showJamb) && (path !== 'vtu' || services.showVtu));
         return items.length > 0 && <div key={group.label}><div className="sidebar-label">{group.label}</div>

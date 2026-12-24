@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma, User } from '@prisma/client';
+import { Prisma, Role, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,7 +39,7 @@ export class AuthService {
       throw new ConflictException('An account with these details already exists');
     }
     const user = await this.prisma.user.create({
-      data: { name: dto.name.trim(), email, phone, passwordHash: await bcrypt.hash(dto.password, 12) },
+      data: { name: dto.name.trim(), email, phone, role: (dto.role || 'STUDENT') as Role, passwordHash: await bcrypt.hash(dto.password, 12) },
     });
     return this.issue(user, meta, 'AUTH_REGISTER');
   }
