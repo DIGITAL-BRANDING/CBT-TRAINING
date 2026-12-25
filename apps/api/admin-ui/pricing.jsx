@@ -4,9 +4,9 @@ import { Box, H2, H4, Text, Label, Input, Button, MessageBox, Loader } from '@ad
 
 const api = new ApiClient();
 const GLOBAL_FIELDS = [
-  ['airtimePercent', 'Airtime service fee (%)'], ['dataPercent', 'Data bundle markup (%)'],
-  ['dataFlatNaira', 'Data bundle extra (₦ per bundle)'], ['pinFlatNaira', 'Result PIN extra (₦ per PIN)'],
-  ['lessonCommissionPercent', 'Commission on paid lessons (%)'],
+  ['airtimePercent', 'Airtime service fee (%)', 20], ['dataPercent', 'Data bundle markup (%)', 50],
+  ['dataFlatNaira', 'Data bundle extra (₦ per bundle)', 5000], ['pinFlatNaira', 'Result PIN extra (₦ per PIN)', 5000],
+  ['lessonCommissionPercent', 'Commission on paid lessons (%)', 50],
 ];
 const JAMB_SERVICES = [
   'cbt_practice_software', 'original_result', 'admission_letter', 'exam_slip', 'result_slip',
@@ -34,7 +34,10 @@ export default function PricingPage() {
     });
     setStatus({ error: data.error, saved: data.saved });
   };
-  const failed = () => setStatus({ error: 'The request failed. Sign in again and retry.' });
+  const failed = error => {
+    const message = error?.response?.data?.message || error?.response?.data?.error || error?.message;
+    setStatus({ error: message ? String(message) : 'The request failed. Sign in again and retry.' });
+  };
   useEffect(() => { api.getPage({ pageName: 'profit-pricing' }).then(show).catch(failed); }, []);
 
   async function save(event) {
@@ -57,12 +60,12 @@ export default function PricingPage() {
     <Text mb="xl">Manage customer prices and markups used by student service orders. Changes apply to new orders immediately.</Text>
     {status.error && <MessageBox mb="lg" variant="danger" message={status.error}/>}
     {status.saved && <MessageBox mb="lg" variant="success" message="Service prices saved."/>}
-
+    <form onSubmit={save}>
     <H4>VTU, result tokens and lessons</H4>
     <Text mb="lg" color="grey60">Airtime fees and data/result-token markups are added to K-Tech’s current supplier prices. Airtime amount is chosen by the customer; lesson commission is applied when a lesson is paid.</Text>
     <Box style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }} mb="xl">
-      {GLOBAL_FIELDS.map(([key, label]) => <Box key={key}><Label htmlFor={key}>{label}</Label>
-        <Input id={key} type="number" min="0" step="0.1" required width={1} value={form.pricing[key]} onChange={event => setGlobal(key, event.target.value)}/>
+      {GLOBAL_FIELDS.map(([key, label, max]) => <Box key={key}><Label htmlFor={key}>{label}</Label>
+        <Input id={key} type="number" min="0" max={max} step="0.1" required width={1} value={form.pricing[key]} onChange={event => setGlobal(key, event.target.value)}/>
       </Box>)}
     </Box>
 
@@ -81,6 +84,7 @@ export default function PricingPage() {
         <Input id={'identity-' + code} type="number" min="0" max="10000000" step="1" required width={1} value={form.identityPrices[code] ?? 0} onChange={event => setService('identityPrices', code, event.target.value)}/>
       </Box>)}
     </Box>
-    <Button variant="contained" type="button" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save all service prices'}</Button>
+    <Button variant="contained" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save all service prices'}</Button>
+    </form>
   </Box></Box>;
 }

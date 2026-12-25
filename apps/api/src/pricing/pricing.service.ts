@@ -73,8 +73,9 @@ export class PricingService {
       jamb: { ...current.jamb, ...jamb },
       identity: { ...current.identity, ...identity },
     };
+    const pricingValue = { ...pricing } as unknown as Prisma.InputJsonValue;
     await this.db.$transaction([
-      this.db.platformSetting.upsert({ where: { key: PRICING_KEY }, create: { key: PRICING_KEY, value: pricing as unknown as Prisma.InputJsonValue }, update: { value: pricing as unknown as Prisma.InputJsonValue } }),
+      this.db.platformSetting.upsert({ where: { key: PRICING_KEY }, create: { key: PRICING_KEY, value: pricingValue }, update: { value: pricingValue } }),
       this.db.platformSetting.upsert({ where: { key: SERVICE_PRICES_KEY }, create: { key: SERVICE_PRICES_KEY, value: servicePrices as unknown as Prisma.InputJsonValue }, update: { value: servicePrices as unknown as Prisma.InputJsonValue } }),
     ]);
     return { pricing: await this.get(), servicePrices };
