@@ -129,10 +129,11 @@ export function prepareNewsDraft(source: NewsFeedSource, item: NewsFeedItem, now
   const contentHash = sha256(`${sourceName}|${source.category}|${title}|${summary}|${canonicalUrl}`);
   const slugBase = title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100) || 'education-update';
   const slug = `${slugBase}-${sha256(externalGuid).slice(0, 10)}`;
-  const expiryBase = item.publishedAt && !Number.isNaN(item.publishedAt.getTime()) ? item.publishedAt : now;
+  // A feed can contain old headlines. Draft expiry is a review window measured from import,
+  // not from the article's original publication date; otherwise a new draft can arrive expired.
   return { title, slug, category: source.category, summary, sourceName, sourceUrl: canonicalUrl, externalGuid, contentHash,
     status: 'DRAFT', isVerified: false, publishedAt: null,
-    expiresAt: new Date(expiryBase.getTime() + source.expiresInDays * 24 * 60 * 60 * 1000) };
+    expiresAt: new Date(now.getTime() + source.expiresInDays * 24 * 60 * 60 * 1000) };
 }
 
 export async function insertDraftIfNew(db: { educationNews: { create(args: { data: EducationNewsDraft }): Promise<unknown> } }, draft: EducationNewsDraft): Promise<'inserted' | 'skipped'> {

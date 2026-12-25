@@ -102,13 +102,20 @@ export class NewsService {
   async publish(id: string, actorId: string) {
     const existing = await this.find(id);
     if (existing.status !== EducationNewsStatus.DRAFT) throw new ConflictException('Only draft news can be published.');
-    if (existing.expiresAt && existing.expiresAt <= new Date()) throw new BadRequestException('This draft is expired. Extend its expiry before publishing.');
+    const now = new Date();
+    // Older RSS items were previously expired from their feed publication date. Repair those
+    // imported drafts when an editor approves them, while keeping ordinary expired drafts gated.
+    const expiryWasBeforeImport = !!existing.externalGuid && !!existing.expiresAt && existing.expiresAt <= existing.createdAt;
+    if (existing.expiresAt && existing.expiresAt <= now && !expiryWasBeforeImport) {
+      throw new BadRequestException('This draft is expired. Extend its expiry before publishing.');
+    }
+    const repairedExpiry = expiryWasBeforeImport ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) : existing.expiresAt;
     const result = await this.db.educationNews.updateMany({ where: { id, status: EducationNewsStatus.DRAFT }, data: {
-      status: EducationNewsStatus.PUBLISHED, isVerified: true, publishedAt: new Date(),
+      status: EducationNewsStatus.PUBLISHED, isVerified: true, publishedAt: now, expiresAt: repairedExpiry,
     } });
     if (!result.count) throw new ConflictException('This news item changed before it could be published. Refresh the queue.');
     const published = await this.find(id);
-    await this.audit(actorId, 'NEWS_PUBLISHED', id, { category: published.category, status: published.status });
+    await this.audit(actorId, 'NEWS_PUBLISHED', id, { category: published.category, status: published.status, ...(expiryWasBeforeImport ? { expiryRepaired: 'true' } : {}) });
     return published;
   }
 

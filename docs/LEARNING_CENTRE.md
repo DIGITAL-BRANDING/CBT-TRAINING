@@ -28,7 +28,7 @@ NEWS_SOURCES_JSON=[{"name":"Curated education RSS","url":"https://example.edu.ng
 NEWS_INGEST_TOKEN=<random secret with at least 32 characters>
 ```
 
-Allowed categories are `JAMB`, `WAEC`, `NECO`, `ADMISSION`, `SCHOLARSHIP` and `GENERAL`. `expiresInDays` is optional (default 30, maximum 365). Set a separate high-entropy `NEWS_INGEST_TOKEN` only when an authenticated upstream needs `POST /v1/news/intake`; send it as `x-news-ingest-token`. The intake creates a draft too. Do not put tokens in feed URLs or log payloads.
+Allowed categories are `JAMB`, `WAEC`, `NECO`, `ADMISSION`, `SCHOLARSHIP` and `GENERAL`. `expiresInDays` is optional (default 30, maximum 365) and starts when the item is imported, not on the older RSS publication date. Set a separate high-entropy `NEWS_INGEST_TOKEN` only when an authenticated upstream needs `POST /v1/news/intake`; send it as `x-news-ingest-token`. The intake creates a draft too. Do not put tokens in feed URLs or log payloads.
 
 For Railway, create a Cron service from the same repository with root directory `apps/api`, the same database variables and the desired schedule. Build it with `npm run prisma:generate && npm run build`, then use `npm run news:worker` as its start command. The worker has a 15-second request timeout, up to three attempts per source, DNS/IP checks, redirect checks, a 2 MB feed limit and per-source error isolation.
 
@@ -43,7 +43,7 @@ npm run news:worker -- --dry-run
 npm run news:worker
 ```
 
-Review drafts in `/board` under **Education news**. `EDITOR` and `ADMIN` may edit, publish, archive or reject them. Publishing marks the item verified; public `GET /v1/news` only returns verified `PUBLISHED` items whose `expiresAt` is in the future or unset. The `/admin` panel has a read-only queue view for admins.
+Review drafts in `/admin` under **Content → Education News** or `/board` under **Education news**. `EDITOR` and `ADMIN` may edit, publish, archive or reject them. Publishing marks the item verified; public `GET /v1/news` only returns verified `PUBLISHED` items whose `expiresAt` is in the future or unset. Drafts imported by the older expiry logic that expired before import receive a 30-day publication window when a staff member approves them; other expired drafts still need their expiry extended before publishing.
 
 ## How money moves
 
