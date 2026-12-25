@@ -1,6 +1,6 @@
 export type Mode = 'PRACTICE' | 'EXAM';
 export interface User { id: string; name: string; email: string | null; phone: string | null; role: string; emailVerifiedAt?: string | null; phoneVerifiedAt?: string | null }
-export interface AuthState { token: string; refreshToken: string; user: User }
+export interface AuthState { token: string; refreshToken: string; user: User; offline?: boolean }
 export type StudyTrack = 'GENERAL' | 'SCIENCE' | 'ARTS' | 'COMMERCE' | 'TECHNICAL' | 'VOCATIONAL';
 export interface Subject { id: string; code: string; name: string; tracks?: StudyTrack[]; questionCount?: number }
 export interface ExamBody { id: string; code: string; name: string; subjects: Subject[] }

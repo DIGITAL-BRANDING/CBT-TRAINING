@@ -35,11 +35,11 @@ function InfoDialog({ page, onClose }: { page: InfoPage; onClose: () => void }) 
     faq: <div className="footer-faq">
       <details><summary>Which exams can I practise?</summary><p>JAMB, WAEC and NECO are available. Published questions vary by subject.</p></details>
       <details><summary>How do study areas work?</summary><p>For WAEC and NECO, select an area such as Science or Arts. General subjects appear in each area, and All subjects lets you browse the full catalogue.</p></details>
-      <details><summary>Can I continue offline?</summary><p>Download a session while connected. Answers are saved on your device and sync when you reopen the app with a connection.</p></details>
+      <details><summary>Can I sign in and study offline?</summary><p>Sign in online once on this device and leave “Remember this device for offline sign-in” enabled. Later, your password can unlock saved study material offline. Wallet, services and syncing still need internet.</p></details>
     </div>,
-    offline: <><p>Start a session while online so its questions can be saved on your device.</p>
-      <p>Answers made offline are queued locally. Reopen the app with a connection to sync them. Clearing browser storage can remove unsynced work.</p></>,
-    privacy: <><p>Your account details and session results are stored by the service. The app also keeps sign-in information, downloaded sessions and queued answers in your browser.</p>
+    offline: <><p>Sign in online once on this device and leave “Remember this device for offline sign-in” enabled. The app encrypts a small profile locally; it does not save your password or API tokens in that offline profile.</p>
+      <p>Use saved sessions while offline. Wallet, purchases, identity checks and syncing need internet. Clearing browser storage can remove unsynced answers and saved sessions.</p></>,
+    privacy: <><p>Your account details and session results are stored by the service. The app also keeps downloaded sessions and queued answers in your browser. If you enable offline sign-in, it stores an encrypted profile on this device; your password is not saved.</p>
       <p>Offline work stays on this device until it syncs. Clearing browser storage can remove unsynced answers and saved sessions.</p></>,
     guidelines: <><p>{settings.siteName} is a study and practice workspace. Question availability depends on the published question bank.</p>
       <p>Check the relevant exam board’s current requirements when planning an official examination. Practice scores are intended to guide revision.</p></>,

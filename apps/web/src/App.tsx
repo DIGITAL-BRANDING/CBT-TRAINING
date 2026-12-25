@@ -220,7 +220,7 @@ export default function App() {
   if (cbtRoute) return <div className="cbt-workspace">
     <header className="cbt-workspace-header"><button className="cbt-exit" onClick={() => navigate(dashboardForRole(auth?.user.role))}><Icon name="chevron" size={18}/> <span>Exit CBT</span></button>
       <a className="cbt-workspace-brand" href="#/practice" aria-label="CBT Practice"><BrandMark size={34}/><span><strong>{settings.siteName}</strong><small>CBT Practice</small></span></a>
-      <div className="cbt-workspace-actions"><span className={'cbt-online ' + (online ? '' : 'offline')}><Icon name={online ? 'wifi' : 'offline'} size={15}/>{online ? 'Online' : 'Offline'}</span><ThemeSwitcher compact/>
+      <div className="cbt-workspace-actions"><span className={'cbt-online ' + (online && !auth?.offline ? '' : 'offline')}><Icon name={online && !auth?.offline ? 'wifi' : 'offline'} size={15}/>{auth?.offline ? 'Offline sign-in' : online ? 'Online' : 'Offline'}</span><ThemeSwitcher compact/>
         {auth && <span className="cbt-candidate">{auth.user.name}</span>}</div>
     </header>
     <main className="cbt-workspace-main">
@@ -273,7 +273,7 @@ export default function App() {
     <div className="main-area">
       <header className="topbar"><div className="top-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu"/></button>
         <span className="breadcrumb-root">Your workspace</span><Icon name="chevron" size={15}/><strong>{title}</strong></div>
-        <div className="top-actions"><span className={'connection ' + (online ? '' : 'is-offline')}><Icon name={online ? 'wifi' : 'offline'} size={16}/>{online ? 'Online' : 'Offline'}</span><ThemeSwitcher compact/>
+        <div className="top-actions"><span className={'connection ' + (online && !auth?.offline ? '' : 'is-offline')}><Icon name={online && !auth?.offline ? 'wifi' : 'offline'} size={16}/>{auth?.offline ? 'Offline sign-in' : online ? 'Online' : 'Offline'}</span><ThemeSwitcher compact/>
           {auth ? <div className="account-wrap"><button className="account-button" onClick={() => setAccountOpen(!accountOpen)} aria-expanded={accountOpen}><span className="avatar">{auth.user.name.charAt(0).toUpperCase()}</span><span className="account-name">{auth.user.name}</span><Icon name="down" size={15}/></button>
             {accountOpen && <div className="account-menu"><strong>{auth.user.name}</strong><small>{auth.user.email || auth.user.phone}</small><button onClick={signOut}><Icon name="logout" size={17}/> Sign out</button></div>}</div> :
             <button className="button top-signin" onClick={openAuth}><Icon name="user" size={17}/> Sign in</button>}
@@ -281,7 +281,7 @@ export default function App() {
       </header>
       <main className="main-content">
         {section === 'overview' && <div className="overview-heading"><div><span className="eyebrow">STUDENT DASHBOARD</span><h1>Study dashboard</h1></div><div className="date-label"><Icon name="calendar" size={17}/>{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</div></div>}
-        {!online && <div className="banner"><Icon name="offline" size={18}/> You are offline. Saved sessions remain available and answers will sync later.</div>}
+        {auth?.offline ? <div className="banner"><Icon name="offline" size={18}/><span>{online ? 'You are using offline sign-in. Saved study remains available; reconnect and sign in online to sync answers or use wallet and services.' : 'You are signed in offline. Saved study remains available; answers will sync after you reconnect and sign in online.'}</span>{online && <button className="text-button" onClick={openAuth}>Sign in online</button>}</div> : !online && <div className="banner"><Icon name="offline" size={18}/> You are offline. Saved sessions remain available and answers will sync later.</div>}
         {storageIssue && <p className="error" role="alert">{storageIssue}</p>}
         {syncIssue && <div className="banner" role="status"><Icon name="cloud" size={18}/><span>{syncIssue}</span>{syncIssue.includes('sign-in') && <button className="text-button" onClick={openAuth}>Sign in</button>}</div>}
         {catalogError && !catalog.length && online && (section === 'practice' || section === 'overview') && <div className="banner"><span>Could not load exam subjects from the API.</span><button className="text-button" onClick={() => { void loadCatalog(); }}>Retry</button></div>}

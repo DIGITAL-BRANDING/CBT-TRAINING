@@ -4,6 +4,7 @@ import { readFile, unlink } from 'node:fs/promises';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AssistService } from '../learning/assist.service';
+import { NewsService } from '../learning/news.service';
 import { sendFile } from '../learning/files';
 import { TeachersService } from '../learning/teachers.service';
 import { PricingDto } from '../pricing/pricing.dto';
@@ -141,6 +142,7 @@ export async function mountAdminPanel(app: INestApplication) {
       db, getModelByName: prismaAdapter.getModelByName, ValidationError, nairaComponent: components.Naira,
       teachers: app.get(TeachersService, { strict: false }),
       assist: app.get(AssistService, { strict: false }),
+      news: app.get(NewsService, { strict: false }),
     }),
   });
 

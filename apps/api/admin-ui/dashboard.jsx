@@ -31,7 +31,7 @@ export default function Dashboard() {
       <Card alert label="Orders to check" value={data.ordersToReview} href={list('ServiceOrder')}/>
       {isAdmin && <Card alert label="Teachers awaiting approval" value={data.teachersPending} href={list('TeacherProfile')}/>}
       {isAdmin && <Card alert label="Lesson disputes" value={data.disputes} href={list('LessonRequest')}/>}
-      {isAdmin && <Card alert label="Education news drafts" value={data.newsDrafts} href={list('EducationNews')}/>}
+      <Card alert label="Education news awaiting review" value={data.newsDrafts} href={list('EducationNews')}/>
     </Grid>
     {isAdmin && <>
       <H4>Money, last 30 days</H4>

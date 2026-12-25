@@ -1,17 +1,19 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AssistService } from '../learning/assist.service';
+import { EducationNewsEditDto } from '../learning/dto';
+import { NewsService } from '../learning/news.service';
 import { TeachersService } from '../learning/teachers.service';
 import { onlyWritable, WRITABLE } from './safe-resource';
 
-export type PanelDeps = { db: any; teachers: TeachersService; assist: AssistService; getModelByName: (name: string) => unknown; ValidationError: any; nairaComponent: string };
+export type PanelDeps = { db: any; teachers: TeachersService; assist: AssistService; news: NewsService; getModelByName: (name: string) => unknown; ValidationError: any; nairaComponent: string };
 
 const isAdmin = ({ currentAdmin }: any) => currentAdmin?.role === 'ADMIN';
 const isStaff = ({ currentAdmin }: any) => currentAdmin?.role === 'ADMIN' || currentAdmin?.role === 'EDITOR';
 const never = { isAccessible: false, isVisible: false };
 const HIDDEN = ['passwordHash', 'providerData', 'content', 'katpayAccounts', 'snapshot'];
 
-export function buildResources({ db, teachers, assist, getModelByName, ValidationError, nairaComponent }: PanelDeps) {
+export function buildResources({ db, teachers, assist, news, getModelByName, ValidationError, nairaComponent }: PanelDeps) {
   const fail = (field: string, message: string) => { throw new ValidationError({ [field]: { message } }, { message }); };
 
   const money = (...names: string[]) => Object.fromEntries(names.map(name => [name,
@@ -90,6 +92,28 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
     return request;
   };
 
+  const editNewsDraft = async (request: any, _response: unknown, context: any) => {
+    const { record, currentAdmin, resource: target } = context;
+    if (request.method !== 'post') return { record: record.toJSON(currentAdmin) };
+    try {
+      const raw = request.payload || {};
+      const payload = Object.fromEntries(['title', 'category', 'summary', 'sourceName', 'sourceUrl', 'expiresAt']
+        .filter(key => Object.prototype.hasOwnProperty.call(raw, key))
+        .map(key => [key, raw[key] === '' && ['sourceName', 'sourceUrl', 'expiresAt'].includes(key) ? null : raw[key]]));
+      const dto = plainToInstance(EducationNewsEditDto, payload);
+      const problems = await validate(dto, { whitelist: true });
+      if (problems.length) {
+        const message = problems.flatMap(problem => Object.values(problem.constraints || {})).join('. ') || 'Review the content fields and try again.';
+        return { record: record.toJSON(currentAdmin), notice: { message, type: 'error' } };
+      }
+      await news.editDraft(record.id(), currentAdmin.id, dto);
+      const fresh = await target.findOne(record.id());
+      return { record: fresh.toJSON(currentAdmin), notice: { message: 'News draft saved for review.', type: 'success' } };
+    } catch (error) {
+      return { record: record.toJSON(currentAdmin), notice: { message: (error as Error).message || 'The draft could not be saved.', type: 'error' } };
+    }
+  };
+
   const lessonOpen = (r: any) => r.status === 'PAID' || r.status === 'DISPUTED';
   const assistOpen = (r: any) => r.status === 'SUBMITTED' || r.status === 'IN_PROGRESS';
   const price = { priceKobo: { components: { list: nairaComponent, show: nairaComponent }, description: 'Enter in kobo: ₦500 is 50000.' } };
@@ -157,9 +181,28 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
       },
     }),
 
-    resource('EducationNews', 'Content', isAdmin, {
+    resource('EducationNews', 'Content', isStaff, {
       listProperties: ['title', 'category', 'status', 'isVerified', 'sourceName', 'publishedAt', 'expiresAt'],
       sort: { sortBy: 'createdAt', direction: 'desc' },
+      properties: {
+        title: { isVisible: { list: true, show: true, edit: true, filter: true } },
+        category: { isVisible: { list: true, show: true, edit: true, filter: true } },
+        summary: { type: 'textarea', isVisible: { list: false, show: true, edit: true, filter: false } },
+        sourceName: { isVisible: { list: true, show: true, edit: true, filter: true } },
+        sourceUrl: { isVisible: { list: false, show: true, edit: true, filter: false } },
+        expiresAt: { isVisible: { list: true, show: true, edit: true, filter: true } },
+        status: { isVisible: { list: true, show: true, edit: false, filter: true } },
+        isVerified: { isVisible: { list: true, show: true, edit: false, filter: true } },
+        publishedAt: { isVisible: { list: true, show: true, edit: false, filter: true } },
+        slug: { isVisible: { list: false, show: true, edit: false, filter: false } },
+        contentHash: { isVisible: false }, externalGuid: { isVisible: false },
+      },
+      actions: {
+        edit: { isAccessible: isStaff, isVisible: ({ record }: any) => record?.params.status === 'DRAFT', handler: editNewsDraft },
+        publish: button(r => r.status === 'DRAFT', 'Publish this reviewed education news item?', (id, admin) => news.publish(id, admin.id), isStaff),
+        reject: button(r => r.status === 'DRAFT', 'Reject this draft? It will remain in the review history.', (id, admin) => news.reject(id, admin.id), isStaff),
+        archive: button(r => r.status === 'PUBLISHED', 'Archive this published news item?', (id, admin) => news.archive(id, admin.id), isStaff),
+      },
     }),
     resource('Book', 'Content', isStaff, { properties: { ...price, description: { type: 'textarea' } },
       listProperties: ['title', 'author', 'category', 'priceKobo', 'published'],
