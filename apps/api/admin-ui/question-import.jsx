@@ -5,15 +5,6 @@ import { Box, Button, H2, H4, Label, MessageBox, Table, TableBody, TableCell, Ta
 const api = new ApiClient();
 const MAX_BYTES = 10 * 1024 * 1024;
 
-function base64Of(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
-  }
-  return btoa(binary);
-}
-
 export default function QuestionImportPage() {
   const [file, setFile] = useState(null);
   const [strict, setStrict] = useState(true);
@@ -38,17 +29,21 @@ export default function QuestionImportPage() {
     setBusy(mode); setError('');
     try {
       if (mode === 'template') {
-        const response = await api.getPage({ pageName: 'question-import', method: 'post', data: { mode: 'template' } });
+        const form = new FormData();
+        form.append('mode', 'template');
+        const response = await api.getPage({ pageName: 'question-import', method: 'post', data: form });
         const blob = new Blob([response.data?.template || ''], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a'); link.href = url; link.download = 'kindness-one-questions-template.csv'; link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         return;
       }
-      const fileBase64 = base64Of(await file.arrayBuffer());
-      const response = await api.getPage({ pageName: 'question-import', method: 'post', data: {
-        mode, filename: file.name, fileBase64, strict, publish: mode === 'import' && publish,
-      } });
+      const form = new FormData();
+      form.append('mode', mode);
+      form.append('strict', String(strict));
+      form.append('publish', String(mode === 'import' && publish));
+      form.append('file', file, file.name);
+      const response = await api.getPage({ pageName: 'question-import', method: 'post', data: form });
       setData(response.data || {});
       if (response.data?.error) setError(response.data.error);
       else if (mode === 'import' && response.data?.committed) await loadHistory();
@@ -58,7 +53,7 @@ export default function QuestionImportPage() {
 
   return <Box p="xl"><Box variant="container">
     <H2>Import question file</H2>
-    <Text mb="lg">Import multiple choice questions for JAMB, WAEC or NECO from a CSV or XLSX file. Set <b>exam_body</b> to JAMB, WAEC or NECO and <b>subject</b> to a matching subject code or name, such as MTH or Mathematics. Set <b>year</b> so students can filter past questions and CBT practice by year. Questions are saved as drafts unless you choose to publish them.</Text>
+    <Text mb="lg">Import multiple choice questions for JAMB, WAEC or NECO from a CSV or XLSX file. Set <b>exam_body</b> to JAMB, WAEC or NECO and <b>subject</b> to a matching subject code or name, such as MTH or Mathematics. Set <b>year</b> so students can filter past questions and CBT practice by year. The importer also accepts <b>exam_year</b>, <b>question_text</b> and <b>correct_option</b>; JAMB “Use of English” matches the English Language subject. Questions are saved as drafts unless you choose to publish them.</Text>
     <Box mb="lg"><Button variant="outlined" disabled={!!busy} onClick={() => run('template')}>{busy === 'template' ? 'Preparing…' : 'Download CSV template'}</Button></Box>
     {error && <MessageBox mb="lg" variant="danger" message={error}/>}
     {data?.committed && <MessageBox mb="lg" variant="success" message={`Import complete: ${data.created || 0} new, ${data.updated || 0} updated, ${data.failed || 0} row errors.`}/>}

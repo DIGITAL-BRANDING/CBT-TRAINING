@@ -34,7 +34,13 @@ export interface RowResult {
 const LABELS = ['A', 'B', 'C', 'D', 'E'];
 
 export function normalizeHeader(h: string): string {
-  return h.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const normalized = h.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const aliases: Record<string, string> = {
+    exam_year: 'year',
+    question_text: 'question',
+    correct_option: 'correct',
+  };
+  return aliases[normalized] ?? normalized;
 }
 
 export function normalizeText(s: string): string {

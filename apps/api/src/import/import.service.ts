@@ -60,7 +60,10 @@ export class ImportService {
       }
       // Subjects are matched, never auto-created, so a typo cannot pollute the catalogue.
       const key = q.subject.toLowerCase();
-      const subject = body.subjects.find((s) => s.code.toLowerCase() === key || s.name.toLowerCase() === key);
+      // JAMB providers commonly call the English subject "Use of English";
+      // the local catalogue uses the standard ENG / English Language names.
+      const subjectKeys = key === 'use of english' ? [key, 'eng', 'english language'] : [key];
+      const subject = body.subjects.find((s) => subjectKeys.includes(s.code.toLowerCase()) || subjectKeys.includes(s.name.toLowerCase()));
       if (!subject) {
         errors.push({ row: rowNumber, messages: [`Unknown subject "${q.subject}" for ${q.examBody}`] });
         continue;

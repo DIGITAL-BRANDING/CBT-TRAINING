@@ -1,5 +1,6 @@
 import { INestApplication, Logger } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
+import { readFile, unlink } from 'node:fs/promises';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AssistService } from '../learning/assist.service';
@@ -115,13 +116,23 @@ export async function mountAdminPanel(app: INestApplication) {
           const payload = request.payload || {};
           if (payload.mode === 'template') return { template: TEMPLATE_CSV };
           if (!['preview', 'import'].includes(payload.mode)) return { error: 'Choose preview or import.' };
-          if (typeof payload.filename !== 'string' || !/\.(csv|xlsx)$/i.test(payload.filename)) return { error: 'Choose a .csv or .xlsx question file.' };
-          if (typeof payload.fileBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(payload.fileBase64)) return { error: 'The uploaded file could not be read.' };
-          const buffer = Buffer.from(payload.fileBase64, 'base64');
+          const uploaded = Array.isArray(payload.file) ? payload.file[0] : payload.file;
+          const filename = uploaded?.originalFilename || uploaded?.name || uploaded?.filename;
+          const filepath = uploaded?.filepath || uploaded?.path;
+          const size = Number(uploaded?.size || 0);
+          if (typeof filename !== 'string' || !/\.(csv|xlsx)$/i.test(filename)) return { error: 'Choose a .csv or .xlsx question file.' };
+          if (typeof filepath !== 'string' || !filepath) return { error: 'The uploaded file could not be read. Choose it again and retry.' };
+          if (!size || size > 10 * 1024 * 1024) return { error: 'Choose a non-empty file that is 10 MB or smaller.' };
+          let buffer: Buffer;
+          try {
+            buffer = await readFile(filepath);
+          } finally {
+            await unlink(filepath).catch(() => undefined);
+          }
           if (!buffer.length || buffer.length > 10 * 1024 * 1024) return { error: 'Choose a non-empty file that is 10 MB or smaller.' };
-          return importer.importQuestions({ originalname: payload.filename, buffer }, context.currentAdmin.id, {
-            commit: payload.mode === 'import', publish: payload.mode === 'import' && payload.publish === true,
-            strict: payload.strict !== false,
+          return importer.importQuestions({ originalname: filename, buffer }, context.currentAdmin.id, {
+            commit: payload.mode === 'import', publish: payload.mode === 'import' && (payload.publish === true || payload.publish === 'true'),
+            strict: payload.strict !== false && payload.strict !== 'false',
           });
         },
       },
@@ -160,6 +171,7 @@ export async function mountAdminPanel(app: INestApplication) {
       // "strict" stops other websites from making the browser act on the panel.
       cookie: { httpOnly: true, sameSite: 'strict', secure: isProd, maxAge: 8 * 3600 * 1000 },
     },
+    { maxFileSize: 10 * 1024 * 1024, multiples: false },
   );
 
   router.get('/teacher-document/:id', async (req: any, res: any) => {
@@ -189,8 +201,8 @@ export async function mountAdminPanel(app: INestApplication) {
     } catch (error) { next(error); }
   });
   router.stack.splice(sessionLayer + 1, 0, router.stack.pop());
-  // CSV/XLSX files are carried to the protected custom page as base64 JSON (10 MB file cap).
-  const { default: expressFramework } = await esm('express');
-  server.use(ADMIN_PATH, expressFramework.json({ limit: '15mb' }), router);
+  // AdminJS parses its own multipart form bodies; a body parser here sets req._body
+  // and makes @adminjs/express reject every panel request.
+  server.use(ADMIN_PATH, router);
   logger.log('Admin panel available at ' + ADMIN_PATH);
 }
