@@ -49,6 +49,9 @@ export default function Dashboard() {
       <Card label="Published books" value={data.books} href={list('Book')}/>
       <Card label="News posts live" value={data.news} href={list('NewsPost')}/>
     </Grid>
+    <H4>Question bank</H4>
+    <Grid><Card label="Import JAMB, WAEC or NECO questions" value="CSV / XLSX" href="/admin/pages/question-import"/></Grid>
+    {isAdmin && <><H4>Admin tools</H4><Grid><Card label="Manage prices for all services" value="Open service pricing" href="/admin/pages/profit-pricing"/></Grid></>}
     {isAdmin && <Box style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
       <Box variant="container">
         <H4>New accounts, last 7 days</H4>

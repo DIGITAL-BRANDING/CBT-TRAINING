@@ -224,7 +224,7 @@ function PricingForm({ initial, token }: { initial: Pricing; token: string }) {
 
 function PricingAdmin({ token }: { token: string }) {
   const pricing = useResource<Pricing>('/pricing/admin', token);
-  return <section className="panel control-section"><Heading title="Profit and pricing" text="Added on top of the supplier price. JAMB service prices are set on the server (KTECH_JAMB_PRICES)."/>
+  return <section className="panel control-section"><Heading title="Profit and pricing" text="Set supplier markups here. AdminJS Service pricing controls exact JAMB and NIN/BVN prices."/>
     <Status error={pricing.error}/>{pricing.data && <PricingForm initial={pricing.data} token={token}/>}
   </section>;
 }

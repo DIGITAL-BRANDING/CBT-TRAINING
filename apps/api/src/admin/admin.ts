@@ -15,6 +15,9 @@ import { safeResource } from './safe-resource';
 import { createSessionStore } from './session-store';
 import { dashboardStats, operationalReports } from './stats';
 import { AlocService } from '../aloc/aloc.service';
+import { ImportService } from '../import/import.service';
+import { TEMPLATE_CSV } from '../import/import.template';
+import { PERMISSIONS } from '../common/permissions';
 
 export const ADMIN_PATH = '/admin';
 
@@ -47,7 +50,7 @@ export async function mountAdminPanel(app: INestApplication) {
       language: 'en',
       translations: { en: {
         components: { Login: { welcomeHeader: 'Kindness One', welcomeMessage: 'Staff sign in. Manage students, teachers, content and services.' } },
-        pages: { 'profit-pricing': 'Profit and pricing', reports: 'Operational reports', 'aloc-import': 'ALOC question import' },
+        pages: { 'profit-pricing': 'Service pricing', reports: 'Operational reports', 'aloc-import': 'ALOC question import', 'question-import': 'Question file import' },
         properties: { priceKobo: 'Price', feeKobo: 'Fee per lesson', totalKobo: 'Total', commissionKobo: 'Commission', balanceKobo: 'Balance', amountKobo: 'Amount', paidKobo: 'Paid' },
       } },
     },
@@ -61,11 +64,16 @@ export async function mountAdminPanel(app: INestApplication) {
         icon: 'DollarSign',
         handler: async (request: any, _response: unknown, context: any) => {
           if (context.currentAdmin?.role !== 'ADMIN') return { error: 'Only administrators can change prices.' };
-          if (request.method !== 'post') return { pricing: await pricing.get() };
-          const dto = plainToInstance(PricingDto, Object.fromEntries(Object.entries(request.payload || {}).map(([k, v]) => [k, v === '' ? NaN : Number(v)])));
+          if (request.method !== 'post') {
+            const [currentPricing, servicePrices] = await Promise.all([pricing.get(), pricing.getServicePrices()]);
+            return { pricing: currentPricing, jambPrices: servicePrices.jamb, identityPrices: servicePrices.identity };
+          }
+          const payload = request.payload || {};
+          const dto = plainToInstance(PricingDto, Object.fromEntries(Object.entries(payload.pricing || {}).map(([k, v]) => [k, v === '' ? NaN : Number(v)])));
           const problems = await validate(dto, { whitelist: true });
           if (problems.length) return { error: 'Check the values: ' + problems.map(p => Object.values(p.constraints || {})[0]).join('. ') };
-          return { pricing: await pricing.save(dto), saved: true };
+          const result = await pricing.saveAll(dto, payload.jambPrices, payload.identityPrices);
+          return { ...result, jambPrices: result.servicePrices.jamb, identityPrices: result.servicePrices.identity, saved: true };
         },
       },
       reports: {
@@ -88,6 +96,33 @@ export async function mountAdminPanel(app: INestApplication) {
             commit: payload.mode === 'import', publish: payload.publish === true || payload.publish === 'true', strict: true,
           } as any;
           return payload.mode === 'import' ? aloc.importPage(context.currentAdmin.id, dto) : aloc.preview(dto);
+        },
+      },
+      'question-import': {
+        component: components.QuestionImport,
+        icon: 'Upload',
+        handler: async (request: any, _response: unknown, context: any) => {
+          const role = context.currentAdmin?.role;
+          if (role !== 'ADMIN' && role !== 'EDITOR') return { error: 'Staff access is required.' };
+          if (role !== 'ADMIN' && await db.rolePermission.count({ where: { role, permissionCode: PERMISSIONS.QUESTIONS_IMPORT } }) === 0) {
+            return { error: 'Your staff account does not have permission to import questions.' };
+          }
+          const importer = app.get(ImportService, { strict: false });
+          if (request.method !== 'post') {
+            const batches = await db.importBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 8, include: { user: { select: { name: true } } } });
+            return { batches };
+          }
+          const payload = request.payload || {};
+          if (payload.mode === 'template') return { template: TEMPLATE_CSV };
+          if (!['preview', 'import'].includes(payload.mode)) return { error: 'Choose preview or import.' };
+          if (typeof payload.filename !== 'string' || !/\.(csv|xlsx)$/i.test(payload.filename)) return { error: 'Choose a .csv or .xlsx question file.' };
+          if (typeof payload.fileBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(payload.fileBase64)) return { error: 'The uploaded file could not be read.' };
+          const buffer = Buffer.from(payload.fileBase64, 'base64');
+          if (!buffer.length || buffer.length > 10 * 1024 * 1024) return { error: 'Choose a non-empty file that is 10 MB or smaller.' };
+          return importer.importQuestions({ originalname: payload.filename, buffer }, context.currentAdmin.id, {
+            commit: payload.mode === 'import', publish: payload.mode === 'import' && payload.publish === true,
+            strict: payload.strict !== false,
+          });
         },
       },
     },
@@ -154,6 +189,8 @@ export async function mountAdminPanel(app: INestApplication) {
     } catch (error) { next(error); }
   });
   router.stack.splice(sessionLayer + 1, 0, router.stack.pop());
-  server.use(ADMIN_PATH, router);
+  // CSV/XLSX files are carried to the protected custom page as base64 JSON (10 MB file cap).
+  const { default: expressFramework } = await esm('express');
+  server.use(ADMIN_PATH, expressFramework.json({ limit: '15mb' }), router);
   logger.log('Admin panel available at ' + ADMIN_PATH);
 }

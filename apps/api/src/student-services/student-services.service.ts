@@ -57,13 +57,20 @@ export class StudentServicesService {
     return prices.map(pin => ({ ...pin, unitPrice: pinCharge(pin.unitPrice, pricing) }));
   }
 
+  async jambServices() {
+    if (!this.ktech.configured) return [];
+    const prices = (await this.pricing.getServicePrices()).jamb;
+    return Object.entries(prices).flatMap(([service, priceNaira]) => priceNaira > 0 ? [{ service, priceNaira }] : []);
+  }
+
   availability() {
     return { configured: this.ktech.configured, fulfilmentEnabled: this.ktech.fulfilmentEnabled, examPins: this.ktech.configured, electricity: false };
   }
 
-  identityServices() {
+  async identityServices() {
     if (!this.ktech.configured) return { configured: false, services: [] };
-    return { configured: true, services: this.ktech.identityServices() };
+    const prices = await this.pricing.getServicePrices();
+    return { configured: true, services: this.ktech.identityServices(prices.identity) };
   }
 
   private identityPayload(dto: CreateServiceOrderDto): IdentityPayload {
@@ -119,7 +126,8 @@ export class StudentServicesService {
     }
     if (dto.kind === 'IDENTITY') {
       if (!dto.identityService) throw new BadRequestException('Choose a NIN or BVN verification service.');
-      const product = this.ktech.identityProduct(dto.identityService);
+      const prices = await this.pricing.getServicePrices();
+      const product = this.ktech.identityProduct(dto.identityService, prices.identity);
       const payload = this.identityPayload(dto);
       return { service: product.code, identityService: product.code, label: product.label, identifierMasked: this.maskedIdentifier(payload),
         identityPayloadEncrypted: protectIdentity(payload), chargeNaira: product.priceNaira };
@@ -128,8 +136,7 @@ export class StudentServicesService {
       throw new BadRequestException('JAMB service, registration number, candidate name and exam year are required.');
     }
     if (dto.examYear > new Date().getFullYear() + 1) throw new BadRequestException('Enter a valid exam year.');
-    let jambPrices: Record<string, number> = {};
-    try { jambPrices = JSON.parse(process.env.KTECH_JAMB_PRICES || '{}') as Record<string, number>; } catch { throw new ServiceUnavailableException('KTECH_JAMB_PRICES must be valid JSON.'); }
+    const jambPrices = (await this.pricing.getServicePrices()).jamb;
     const chargeNaira = Number(jambPrices[dto.service]);
     if (!Number.isFinite(chargeNaira) || chargeNaira <= 0) throw new ServiceUnavailableException('The payable price for this JAMB service has not been configured yet.');
     return { service: dto.service, registrationNumber: dto.registrationNumber.toUpperCase(), candidateFullName: dto.candidateFullName.trim(), examYear: dto.examYear, chargeNaira };

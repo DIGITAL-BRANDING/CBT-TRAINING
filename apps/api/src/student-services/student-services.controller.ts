@@ -25,6 +25,9 @@ export class StudentServicesController {
   @Get('result-pins/prices')
   async resultPinPrices() { return { prices: await this.services.pinPrices() }; }
 
+  @Get('jamb-services/prices')
+  async jambServicePrices() { return { services: await this.services.jambServices() }; }
+
   @Get('identity-services')
   identityServices() { return this.services.identityServices(); }
 

@@ -151,13 +151,24 @@ export function VtuPage({ category, auth, onAuth }: { category?: string; auth: A
 }
 
 export function JambOrderForm({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
-  const [service, setService] = useState(jambOptions[0][0]);
+  const [service, setService] = useState('');
+  const [pricedServices, setPricedServices] = useState<Array<{ service: string; priceNaira: number }>>([]);
+  const [loadingPrices, setLoadingPrices] = useState(true);
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [candidateFullName, setCandidateFullName] = useState('');
   const [examYear, setExamYear] = useState(String(new Date().getFullYear()));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    api<{ services: Array<{ service: string; priceNaira: number }> }>('/student-services/jamb-services/prices')
+      .then(result => { if (live) { setPricedServices(result.services || []); setService(result.services?.[0]?.service || ''); } })
+      .catch(e => { if (live) setError(messageOf(e)); })
+      .finally(() => { if (live) setLoadingPrices(false); });
+    return () => { live = false; };
+  }, []);
+  const selectedPrice = pricedServices.find(item => item.service === service)?.priceNaira;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!auth) { onAuth(); return; }
@@ -172,12 +183,16 @@ export function JambOrderForm({ auth, onAuth }: { auth: AuthState | null; onAuth
     finally { setBusy(false); }
   }
   return <form className="panel commerce-form" onSubmit={e => { void submit(e); }}>
-    <label className="control-field">JAMB service<select value={service} onChange={e => setService(e.target.value)}>{jambOptions.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+    {!loadingPrices && !pricedServices.length && <p className="notice">JAMB services are not available yet. The administrator needs to set their prices in AdminJS.</p>}
+    <label className="control-field">JAMB service<select value={service} onChange={e => setService(e.target.value)} required disabled={loadingPrices || !pricedServices.length}>
+      {pricedServices.map(item => <option key={item.service} value={item.service}>{jambOptions.find(([code]) => code === item.service)?.[1] || item.service} · ₦{item.priceNaira.toLocaleString()}</option>)}
+    </select></label>
     <label className="control-field">JAMB registration number<input value={registrationNumber} onChange={e => setRegistrationNumber(e.target.value.toUpperCase())} minLength={6} maxLength={30} pattern="[A-Za-z0-9-]{6,30}" required/></label>
     <label className="control-field">Candidate’s full name<input value={candidateFullName} onChange={e => setCandidateFullName(e.target.value)} minLength={3} maxLength={120} autoComplete="name" required/></label>
     <label className="control-field">Exam year<input type="number" min="1990" max={new Date().getFullYear() + 1} value={examYear} onChange={e => setExamYear(e.target.value)} required/></label>
+    {selectedPrice !== undefined && <p className="result-pin-total">Service price · ₦{selectedPrice.toLocaleString()}</p>}
     <OrderNotice message={message} error={error}/>
-    <button className="button primary" disabled={busy}>{busy ? 'Sending request…' : auth ? 'Request JAMB service' : 'Sign in to continue'} <Icon name="arrow" size={16}/></button>
+    <button className="button primary" disabled={busy || loadingPrices || selectedPrice === undefined}>{busy ? 'Sending request…' : auth ? 'Request JAMB service' : 'Sign in to continue'} <Icon name="arrow" size={16}/></button>
     <small>K-Tech handles JAMB requests manually. The provider may leave the order pending while it is processed.</small>
   </form>;
 }

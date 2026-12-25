@@ -9,6 +9,7 @@ export function registerComponents(loader: any) {
     Pricing: loader.add('PricingPage', ui('pricing')) as string,
     Reports: loader.add('ReportsPage', ui('reports')) as string,
     Aloc: loader.add('AlocImportPage', ui('aloc')) as string,
+    QuestionImport: loader.add('QuestionImportPage', ui('question-import')) as string,
     Naira: loader.add('Naira', ui('naira')) as string,
   };
 }

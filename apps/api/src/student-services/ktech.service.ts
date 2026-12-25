@@ -12,11 +12,13 @@ export type JambService = typeof JAMB_SERVICES[number];
 export type DataPlan = { id: string; name: string; price: number | null };
 export type ExamType = 'WAEC' | 'NECO' | 'NABTEB' | 'NBAIS';
 export type ExamTokenPrice = { examType: ExamType; service: string; label: string; unitPrice: number; inStock: number; isActive: boolean };
-export type IdentityServiceCode =
-  | 'NIN_BY_NIN_PREMIUM' | 'NIN_BY_NIN_STANDARD' | 'NIN_BY_NIN_REGULAR' | 'NIN_BY_NIN_VNIN'
-  | 'NIN_BY_PHONE_PREMIUM' | 'NIN_BY_PHONE_STANDARD' | 'NIN_BY_PHONE_REGULAR'
-  | 'NIN_PERSONAL_INFO_BY_NIN' | 'NIN_PERSONAL_INFO_BY_PHONE' | 'NIN_BY_DEMOGRAPHIC'
-  | 'BVN_SLIP_PREMIUM' | 'BVN_SLIP_STANDARD';
+export const IDENTITY_SERVICE_CODES = [
+  'NIN_BY_NIN_PREMIUM', 'NIN_BY_NIN_STANDARD', 'NIN_BY_NIN_REGULAR', 'NIN_BY_NIN_VNIN',
+  'NIN_BY_PHONE_PREMIUM', 'NIN_BY_PHONE_STANDARD', 'NIN_BY_PHONE_REGULAR',
+  'NIN_PERSONAL_INFO_BY_NIN', 'NIN_PERSONAL_INFO_BY_PHONE', 'NIN_BY_DEMOGRAPHIC',
+  'BVN_SLIP_PREMIUM', 'BVN_SLIP_STANDARD',
+] as const;
+export type IdentityServiceCode = typeof IDENTITY_SERVICE_CODES[number];
 export type IdentityService = { code: IdentityServiceCode; label: string; priceNaira: number };
 export type IdentityPayload = { nin?: string; phone?: string; bvn?: string; firstName?: string; lastName?: string; dob?: string; gender?: 'MALE' | 'FEMALE' };
 type JsonObject = Record<string, unknown>;
@@ -98,26 +100,28 @@ export class KtechService {
     });
   }
 
-  identityServices(): IdentityService[] {
+  identityServices(configuredPrices: Record<string, number> = {}): IdentityService[] {
     let prices: Record<string, unknown> = {};
     try { prices = JSON.parse(process.env.KTECH_IDENTITY_PRICES_NAIRA || '{}') as Record<string, unknown>; }
     catch { throw new ServiceUnavailableException('KTECH_IDENTITY_PRICES_NAIRA must be valid JSON.'); }
+    prices = { ...prices, ...configuredPrices };
     return identityDefinitions.flatMap(item => {
       const priceNaira = Number(prices[item.priceKey]);
       return Number.isFinite(priceNaira) && priceNaira > 0 ? [{ code: item.code, label: item.label, priceNaira }] : [];
     });
   }
 
-  identityProduct(code: IdentityServiceCode) {
+  identityProduct(code: IdentityServiceCode, configuredPrices: Record<string, number> = {}) {
     const item = identityDefinitions.find(candidate => candidate.code === code);
     if (!item) throw new Error('Unsupported K-Tech identity service.');
-    const priceNaira = this.identityServices().find(service => service.code === code)?.priceNaira;
+    const priceNaira = this.identityServices(configuredPrices).find(service => service.code === code)?.priceNaira;
     if (!priceNaira) throw new ServiceUnavailableException('The price for this NIN/BVN service has not been configured yet.');
     return { ...item, priceNaira };
   }
 
   purchaseIdentity(orderId: string, code: IdentityServiceCode, payload: IdentityPayload) {
-    const item = this.identityProduct(code);
+    const item = identityDefinitions.find(candidate => candidate.code === code);
+    if (!item) throw new Error('Unsupported K-Tech identity service.');
     const body: JsonObject = item.input === 'demographic'
       ? { firstname: payload.firstName, lastname: payload.lastName, dob: payload.dob, ...(payload.gender ? { gender: payload.gender } : {}) }
       : item.input === 'bvn'
