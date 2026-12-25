@@ -2,14 +2,20 @@ import { useState, type FormEvent } from 'react';
 import { api } from '../api';
 import { day, label, naira, SignInPrompt, Status, Tabs, Title, useAction, useResource, type PageProps } from './shared';
 
-type Teacher = { id: string; name: string; headline: string; bio: string; qualifications: string; subjects: string[]; levels: string[]; state: string; town: string; mode: 'ONLINE' | 'PHYSICAL' | 'BOTH'; feeKobo: number };
-type Profile = Omit<Teacher, 'name'> & { phone: string; status: string; adminNote: string | null; documentId: string | null };
+type Slot = { from: string; to: string };
+export type Availability = { timezone?: string; slots?: { morning?: Slot; afternoon?: Slot; evening?: Slot } };
+type Teacher = { id: string; name: string; headline: string; bio: string; qualifications: string; subjects: string[]; levels: string[]; teacherType: string; teachingTrack: string | null; islamicSubjects: string[]; yearsExperience: number | null; institution: string | null; teachingLanguages: string[]; whatsapp?: string | null; availableDays: string[]; availability: Availability | null; state: string; town: string; mode: 'ONLINE' | 'PHYSICAL' | 'BOTH'; feeKobo: number };
+export type Profile = Omit<Teacher, 'name' | 'id'> & { phone: string; status: string; adminNote: string | null; documentId: string | null };
 type Lesson = { id: string; subject: string; message: string; lessons: number; mode: string; totalKobo: number; commissionKobo: number; status: string; under18: boolean; disputeReason: string | null; createdAt: string; teacherName: string; studentName: string; teacherPhone: string | null; contactName: string | null; contactPhone: string | null };
 type Lessons = { asStudent: Lesson[]; asTeacher: Lesson[] };
 
-const LEVELS: [string, string][] = [['PRIMARY', 'Primary'], ['JSS', 'JSS'], ['SSS', 'SSS'], ['JAMB', 'JAMB / UTME'], ['OTHER', 'Other']];
+const LEVELS: [string, string][] = [['PRIMARY', 'Primary'], ['JSS', 'JSS (Junior secondary)'], ['SSS', 'SSS (Senior secondary)'], ['TERTIARY', 'Tertiary / university'], ['JAMB', 'JAMB / UTME'], ['OTHER', 'Other']];
+const TEACHER_TYPES: [string, string][] = [['WESTERN', 'School / western education teacher'], ['ISLAMIC', 'Islamic education teacher'], ['BOTH', 'Islamic and school education'], ['VOCATIONAL', 'Vocational / skills instructor']];
+const TRACKS: [string, string][] = [['SCIENCE', 'Science'], ['ART', 'Arts / humanities'], ['COMMERCIAL', 'Commercial'], ['SOCIAL_SCIENCE', 'Social sciences'], ['TECHNICAL', 'Technical'], ['VOCATIONAL', 'Vocational / trade'], ['GENERAL', 'General primary education'], ['ISLAMIC', 'Islamic studies']];
+const DAYS: [string, string][] = [['MONDAY', 'Mon'], ['TUESDAY', 'Tue'], ['WEDNESDAY', 'Wed'], ['THURSDAY', 'Thu'], ['FRIDAY', 'Fri'], ['SATURDAY', 'Sat'], ['SUNDAY', 'Sun']];
 const PHONE = '0[789][0-9]{9}';
 const modeText = { ONLINE: 'Online', PHYSICAL: 'In person', BOTH: 'Online or in person' };
+const defaultSlots = { morning: { from: '08:00', to: '12:00' }, afternoon: { from: '13:00', to: '16:00' }, evening: { from: '17:00', to: '20:00' } };
 
 function BookingForm({ teacher, token, onDone, onCancel }: { teacher: Teacher; token: string; onDone: () => void; onCancel: () => void }) {
   const [form, setForm] = useState({ subject: teacher.subjects[0], message: '', lessons: '4', mode: teacher.mode === 'PHYSICAL' ? 'PHYSICAL' : 'ONLINE', under18: false, contactPhone: '', guardianName: '', guardianConsent: false });
@@ -75,18 +81,29 @@ function LessonList({ lessons, as, token, reload }: { lessons: Lesson[]; as: 'st
   </article>)}</div>;
 }
 
-function TeacherForm({ profile, token, reload }: { profile: Profile | null; token: string; reload: () => Promise<void> }) {
+export function TeacherForm({ profile, token, reload }: { profile: Profile | null; token: string; reload: () => Promise<void> }) {
+  const oldSlots = profile?.availability?.slots || {};
   const [form, setForm] = useState({
     headline: profile?.headline || '', bio: profile?.bio || '', qualifications: profile?.qualifications || '', subjects: profile?.subjects.join(', ') || '',
-    levels: profile?.levels || ['SSS'], state: profile?.state || '', town: profile?.town || '', mode: profile?.mode || 'BOTH',
-    feeNaira: profile ? String(profile.feeKobo / 100) : '2000', phone: profile?.phone || '',
+    levels: profile?.levels || ['SSS'], teacherType: profile?.teacherType || 'WESTERN', teachingTrack: profile?.teachingTrack || 'GENERAL',
+    islamicSubjects: profile?.islamicSubjects?.join(', ') || '', yearsExperience: profile?.yearsExperience == null ? '' : String(profile.yearsExperience),
+    institution: profile?.institution || '', teachingLanguages: profile?.teachingLanguages?.join(', ') || 'English',
+    availableDays: profile?.availableDays || ['SATURDAY', 'SUNDAY'], availability: {
+      morning: { ...defaultSlots.morning, ...(oldSlots.morning || {}) }, afternoon: { ...defaultSlots.afternoon, ...(oldSlots.afternoon || {}) }, evening: { ...defaultSlots.evening, ...(oldSlots.evening || {}) },
+    }, state: profile?.state || '', town: profile?.town || '', mode: profile?.mode || 'BOTH',
+    feeNaira: profile ? String(profile.feeKobo / 100) : '2000', phone: profile?.phone || '', whatsapp: profile?.whatsapp || '',
   });
   const save = useAction();
   const upload = useAction();
   const set = (patch: Partial<typeof form>) => setForm(old => ({ ...old, ...patch }));
+  const setSlot = (slot: keyof typeof form.availability, patch: Partial<Slot>) => setForm(old => ({ ...old, availability: { ...old.availability, [slot]: { ...old.availability[slot], ...patch } } }));
   async function submit(event: FormEvent) {
     event.preventDefault();
-    await save.run(() => api('/teachers/me', { token, method: 'PUT', body: { ...form, feeNaira: Number(form.feeNaira), subjects: form.subjects.split(',').map(s => s.trim()).filter(Boolean) } }), 'Profile saved. It will be reviewed before students see it.');
+    await save.run(() => api('/teachers/me', { token, method: 'PUT', body: {
+      ...form, feeNaira: Number(form.feeNaira), yearsExperience: form.yearsExperience === '' ? undefined : Number(form.yearsExperience), whatsapp: form.whatsapp.trim() || undefined,
+      subjects: form.subjects.split(',').map(s => s.trim()).filter(Boolean), islamicSubjects: form.islamicSubjects.split(',').map(s => s.trim()).filter(Boolean),
+      teachingLanguages: form.teachingLanguages.split(',').map(s => s.trim()).filter(Boolean), availability: { timezone: 'Africa/Lagos', slots: form.availability },
+    } }), 'Profile saved. It will be reviewed before students see it.');
     await reload();
   }
   async function sendDocument(file?: File) {
@@ -98,19 +115,28 @@ function TeacherForm({ profile, token, reload }: { profile: Profile | null; toke
   return <>
     {profile && <p className="notice">Profile status: <strong>{label(profile.status)}</strong>{profile.adminNote ? ' — ' + profile.adminNote : ''}{!profile.documentId ? '. Upload your ID or certificate below so we can review it.' : ''}</p>}
     <form className="panel commerce-form" onSubmit={e => { void submit(e); }}>
+      <div className="teacher-form-intro"><span className="eyebrow">TEACHER ONBOARDING</span><h2>Tell students how you can help</h2><p>Complete this educational profile carefully. It helps us match you with the right learners and prepare your subject assessment.</p></div>
       <label className="control-field">Headline<input required minLength={5} maxLength={100} placeholder="Mathematics and Physics tutor" value={form.headline} onChange={e => set({ headline: e.target.value })}/></label>
       <label className="control-field">About you<textarea rows={4} required minLength={20} maxLength={1500} value={form.bio} onChange={e => set({ bio: e.target.value })}/><small>Do not put phone numbers or addresses here.</small></label>
-      <label className="control-field">Qualifications<input required minLength={3} maxLength={500} value={form.qualifications} onChange={e => set({ qualifications: e.target.value })}/></label>
-      <label className="control-field">Subjects, separated by commas<input required value={form.subjects} onChange={e => set({ subjects: e.target.value })}/></label>
-      <fieldset className="lc-levels"><legend>Levels you teach</legend>{LEVELS.map(([code, text]) => <label className="lc-check" key={code}><input type="checkbox" checked={form.levels.includes(code)}
-        onChange={e => set({ levels: e.target.checked ? [...form.levels, code] : form.levels.filter(l => l !== code) })}/><span>{text}</span></label>)}</fieldset>
-      <label className="control-field">State<input required minLength={2} maxLength={40} value={form.state} onChange={e => set({ state: e.target.value })}/></label>
-      <label className="control-field">Town or area<input required minLength={2} maxLength={60} value={form.town} onChange={e => set({ town: e.target.value })}/></label>
+      <label className="control-field">Qualifications<input required minLength={3} maxLength={500} placeholder="B.Sc. Education, NCE, ijazah or relevant certificate" value={form.qualifications} onChange={e => set({ qualifications: e.target.value })}/></label>
+      <div className="field-row"><label className="control-field">What kind of teacher are you?<select value={form.teacherType} onChange={e => set({ teacherType: e.target.value })}>{TEACHER_TYPES.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label>
+        <label className="control-field">Main field or combination<select value={form.teachingTrack} onChange={e => set({ teachingTrack: e.target.value })}>{TRACKS.map(([code, text]) => <option key={code} value={code}>{text}</option>)}</select></label></div>
+      <label className="control-field">Subjects or courses you teach<input required placeholder="Mathematics, Physics, Biology" value={form.subjects} onChange={e => set({ subjects: e.target.value })}/><small>Separate each subject or course with a comma. These power matching and your readiness test.</small></label>
+      {(form.teacherType === 'ISLAMIC' || form.teacherType === 'BOTH') && <label className="control-field">Islamic subjects / maddoji you can teach<input required={form.teacherType === 'ISLAMIC'} placeholder="Tafsir, Hadith, Fiqh, Qur’an, Arabic" value={form.islamicSubjects} onChange={e => set({ islamicSubjects: e.target.value })}/><small>List the maddoji or Islamic courses you are confident teaching.</small></label>}
+      <fieldset className="lc-levels"><legend>Levels you teach</legend>{LEVELS.map(([code, text]) => <label className="lc-check" key={code}><input type="checkbox" checked={form.levels.includes(code)} onChange={e => set({ levels: e.target.checked ? [...form.levels, code] : form.levels.filter(l => l !== code) })}/><span>{text}</span></label>)}</fieldset>
+      <div className="field-row"><label className="control-field">Years of teaching experience<input type="number" min={0} max={60} value={form.yearsExperience} onChange={e => set({ yearsExperience: e.target.value })}/></label>
+        <label className="control-field">School, institution or centre (optional)<input maxLength={160} placeholder="Name of school or learning centre" value={form.institution} onChange={e => set({ institution: e.target.value })}/></label></div>
+      <label className="control-field">Languages you can teach in<input required placeholder="English, Hausa, Arabic" value={form.teachingLanguages} onChange={e => set({ teachingLanguages: e.target.value })}/></label>
+      <div className="field-row"><label className="control-field">State<input required minLength={2} maxLength={40} value={form.state} onChange={e => set({ state: e.target.value })}/></label>
+        <label className="control-field">Town or area<input required minLength={2} maxLength={60} value={form.town} onChange={e => set({ town: e.target.value })}/></label></div>
       <label className="control-field">Lesson type<select value={form.mode} onChange={e => set({ mode: e.target.value as Teacher['mode'] })}><option value="BOTH">Online or in person</option><option value="ONLINE">Online only</option><option value="PHYSICAL">In person only</option></select></label>
       <label className="control-field">Fee per lesson (₦)<input type="number" min={500} max={500000} required value={form.feeNaira} onChange={e => set({ feeNaira: e.target.value })}/></label>
-      <label className="control-field">Phone number<input inputMode="numeric" pattern={PHONE} required value={form.phone} onChange={e => set({ phone: e.target.value })}/><small>Shared only with students who have paid.</small></label>
+      <div className="field-row"><label className="control-field">Phone number<input inputMode="numeric" pattern={PHONE} required value={form.phone} onChange={e => set({ phone: e.target.value })}/><small>Shared only with students who have paid.</small></label>
+        <label className="control-field">WhatsApp number<input inputMode="numeric" pattern={PHONE} value={form.whatsapp} onChange={e => set({ whatsapp: e.target.value })}/><small>Used for lesson coordination after a booking.</small></label></div>
+      <fieldset className="lc-levels"><legend>Days you normally teach</legend>{DAYS.map(([code, text]) => <label className="lc-check" key={code}><input type="checkbox" checked={form.availableDays.includes(code)} onChange={e => set({ availableDays: e.target.checked ? [...form.availableDays, code] : form.availableDays.filter(day => day !== code) })}/><span>{text}</span></label>)}</fieldset>
+      <fieldset className="availability-box"><legend>Lesson hours (Africa/Lagos)</legend><p className="control-help">Choose the time windows when students can request a lesson.</p>{(['morning', 'afternoon', 'evening'] as const).map(slot => <div className="availability-row" key={slot}><strong>{slot.charAt(0).toUpperCase() + slot.slice(1)}</strong><input type="time" aria-label={slot + ' start'} value={form.availability[slot].from} onChange={e => setSlot(slot, { from: e.target.value })}/><span>to</span><input type="time" aria-label={slot + ' end'} value={form.availability[slot].to} onChange={e => setSlot(slot, { to: e.target.value })}/></div>)}</fieldset>
       <Status message={save.message} error={save.error}/>
-      <button className="button primary" disabled={save.busy}>{save.busy ? 'Saving…' : profile ? 'Update profile' : 'Apply to teach'}</button>
+      <button className="button primary" disabled={save.busy}>{save.busy ? 'Saving…' : profile ? 'Update profile' : 'Save teacher profile'}</button>
     </form>
     {profile && <div className="panel commerce-form">
       <label className="control-field">ID card or teaching certificate (PDF or photo, up to 15 MB)<input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" disabled={upload.busy} onChange={e => { void sendDocument(e.target.files?.[0]); e.target.value = ''; }}/></label>
@@ -148,7 +174,7 @@ export function TeachersPage({ auth, onAuth }: PageProps) {
           <input placeholder="State" aria-label="State" value={state} onChange={e => setState(e.target.value)}/><button className="button primary">Search</button></form>
         <div className="lc-grid">{teachers.data?.map(t => <article className="panel lc-card" key={t.id}>
           <h2>{t.name}</h2><strong>{t.headline}</strong><p>{t.bio}</p>
-          <small>{t.qualifications}</small><small>{t.subjects.join(', ')} · {t.town}, {t.state} · {modeText[t.mode]}</small>
+          <small>{t.qualifications}</small><small>{t.teacherType === 'ISLAMIC' ? 'Islamic teacher' : t.teacherType === 'BOTH' ? 'Islamic and school teacher' : t.teacherType === 'VOCATIONAL' ? 'Vocational instructor' : 'School teacher'}{t.teachingTrack ? ' · ' + t.teachingTrack.replace('_', ' ') : ''}</small><small>{t.subjects.join(', ')} · {t.town}, {t.state} · {modeText[t.mode]}</small><small>Teaches: {t.levels.join(', ')}{t.availableDays.length ? ' · Available ' + t.availableDays.map(day => day.slice(0, 3)).join(', ') : ''}</small>
           <strong>{naira(t.feeKobo)} per lesson</strong>
           <button className="button primary" onClick={() => { if (auth) { setSelected(t); setSent(false); } else onAuth(); }}>Request lessons</button>
         </article>)}

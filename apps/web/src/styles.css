@@ -7,6 +7,8 @@ button:disabled{cursor:not-allowed;opacity:.58}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #838bff;outline-offset:3px}
 button{border:0;background:none}
 svg{flex-shrink:0}
+.brand-mark{display:block;flex-shrink:0;object-fit:contain;border-radius:10px}
+.password-field{display:block;position:relative}.password-field input{width:100%;padding-right:46px}.password-toggle{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:var(--muted)}.password-toggle:hover{background:var(--surface-soft,#f0f1f8);color:var(--primary)}
 h1,h2,p{margin:0}
 h1,h2,strong{letter-spacing:-.035em}
 h1{font-size:clamp(28px,3vw,38px);line-height:1.16;font-weight:750}

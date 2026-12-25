@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib';
+import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +26,9 @@ function inside(x, y) {
   }
   return hit;
 }
+// The production brand asset is supplied as a transparent PNG. Keep the exact-size
+// icons generated from it instead of replacing them with the legacy K mark on each build.
+if (existsSync(fileURLToPath(new URL('../public/kindness-one-logo.png', import.meta.url)))) process.exit(0);
 for (const size of [192, 512]) {
   const pixels = Buffer.alloc((size * 3 + 1) * size);
   for (let y = 0; y < size; y++) {

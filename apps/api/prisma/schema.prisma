@@ -613,6 +613,16 @@ model TeacherProfile {
   qualifications String
   subjects       String[]
   levels         String[]
+  // Professional teaching identity used for discovery, verification and matching.
+  teacherType       String          @default("WESTERN")
+  teachingTrack     String?
+  islamicSubjects   String[]        @default([])
+  yearsExperience   Int?
+  institution       String?
+  teachingLanguages String[]        @default([])
+  whatsapp          String?
+  availableDays     String[]        @default([])
+  availability      Json?
   state          String
   town           String
   mode           TeachingMode

@@ -202,7 +202,11 @@ export default function App() {
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
-  else if (section === 'teacher-dashboard') content = <TeacherDashboard auth={auth} onAuth={openAuth}/>;
+  else if (section === 'teacher-dashboard') content = <TeacherDashboard auth={auth} onAuth={openAuth} onAssessment={subjectName => {
+    const wanted = subjectName.trim().toLowerCase();
+    const match = catalog.flatMap(body => body.subjects.map(subject => ({ body, subject }))).find(item => item.subject.code.toLowerCase() === wanted || item.subject.name.toLowerCase() === wanted);
+    selectExam(match?.body.code || 'JAMB', match ? { subject: match.subject.code } : null);
+  }}/>;
   else if (section === 'agent-dashboard') content = <AgentDashboard auth={auth} onAuth={openAuth}/>;
   else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth} onSignedOut={signOut} onProfileSaved={user => {
     if (!auth) return;

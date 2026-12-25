@@ -38,12 +38,14 @@ const paths: Record<string, ReactNode> = {
   download: <><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></>,
   moon: <path d="M20.5 15.3A8.5 8.5 0 0 1 8.7 3.5 8.5 8.5 0 1 0 20.5 15.3z"/>,
+  eye: <><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></>,
+  'eye-off': <><path d="m3 3 18 18"/><path d="M10.6 6.2A10.8 10.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.5 17.5 0 0 1-3.1 3.7M6.2 6.7C3.8 8.2 2.5 12 2.5 12s3.5 6 9.5 6c.9 0 1.8-.1 2.6-.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></>,
 };
 export function Icon({ name, size = 20, className = '' }: { name: string; size?: number; className?: string }) {
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 export function BrandMark({ size = 40 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#6067f4"/><path d="M27 24v52h12V55l20 21h17L51 49l23-25H58L39 45V24z" fill="#fff"/><circle cx="76" cy="24" r="5" fill="#b5bdff"/></svg>;
+  return <img className="brand-mark" src="/kindness-one-logo.png" width={size} height={size} alt="" aria-hidden="true"/>;
 }
 export function HeroArt() {
   return <svg className="hero-art" viewBox="0 0 400 240" fill="none" aria-hidden="true">

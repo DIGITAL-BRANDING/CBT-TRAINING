@@ -31,6 +31,7 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
   const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<SignupRole>('STUDENT');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,7 +54,7 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
       {register && <label>Your name<input autoFocus required minLength={2} maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder="Full name"/></label>}
       {register && <fieldset className="signup-role-field"><legend>What best describes you?</legend><div className="signup-role-grid">{signupRoles.map(item => <button key={item.value} type="button" className={'signup-role-card' + (role === item.value ? ' selected' : '')} aria-pressed={role === item.value} onClick={() => setRole(item.value)}><span><Icon name={item.icon} size={18}/></span><strong>{item.title}</strong><small>{item.description}</small></button>)}</div></fieldset>}
       <label>Email or phone<input autoFocus={!register} required maxLength={120} value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="you@example.com or 080…"/></label>
-      <label>Password<input type="password" required minLength={register ? 8 : 1} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)}/></label>
+      <label>Password<span className="password-field"><input type={showPassword ? 'text' : 'password'} required minLength={register ? 8 : 1} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={18}/></button></span></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button primary full" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} <Icon name="arrow" size={17}/></button>
     </form>

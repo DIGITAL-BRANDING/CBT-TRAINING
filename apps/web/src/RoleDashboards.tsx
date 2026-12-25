@@ -1,13 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from './api';
 import { navigate } from './pages';
 import type { AuthState } from './types';
 import { Icon } from './visuals';
 import { usePortalContent } from './PortalProvider';
 import { day, label, naira, SignInPrompt, Status, useResource } from './learning/shared';
+import { TeacherForm, type Profile as TeacherProfileForm } from './learning/TeachersPage';
 import './role-dashboards.css';
 
-type TeacherProfile = { headline: string; status: string; adminNote: string | null; documentId: string | null; subjects: string[]; feeKobo: number };
+type TeacherProfile = TeacherProfileForm;
 type Lesson = { id: string; subject: string; message: string; lessons: number; mode: string; totalKobo: number; commissionKobo: number; status: string; createdAt: string; studentName: string; contactPhone: string | null };
 type Lessons = { asStudent: Lesson[]; asTeacher: Lesson[] };
 type Wallet = { balanceKobo: number; accounts: Array<{ account_number?: string; accountNumber?: string; bank_name?: string; bankName?: string }> };
@@ -29,7 +30,13 @@ function TeacherRequests({ lessons }: { lessons: Lesson[] }) {
   </article>)}</div>;
 }
 
-export function TeacherDashboard({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
+function TeacherAssessment({ profile, onAssessment }: { profile: TeacherProfile; onAssessment?: (subject: string) => void }) {
+  const [subject, setSubject] = useState(profile.subjects[0] || '');
+  if (!profile.subjects.length) return null;
+  return <section className="role-section teacher-assessment"><div className="role-heading"><div><span className="eyebrow">TEACHER READINESS</span><h2>Take your subject assessment</h2><p>Choose one of your subjects or courses. We will open a timed CBT practice set so you can demonstrate your strength before your profile is reviewed.</p></div></div><div className="assessment-actions"><select value={subject} onChange={e => setSubject(e.target.value)} aria-label="Assessment subject">{profile.subjects.map(item => <option key={item}>{item}</option>)}</select><button className="button primary" disabled={!subject || !onAssessment} onClick={() => onAssessment?.(subject)}>Start assessment <Icon name="arrow" size={16}/></button></div><small className="control-help">Assessment questions come from the published question bank. You can retry a different subject from your dashboard.</small></section>;
+}
+
+export function TeacherDashboard({ auth, onAuth, onAssessment }: { auth: AuthState | null; onAuth: () => void; onAssessment?: (subject: string) => void }) {
   const profile = useResource<{ profile: TeacherProfile | null }>(auth ? '/teachers/me' : null, auth?.token);
   const lessons = useResource<Lessons>(auth ? '/teachers/lessons' : null, auth?.token);
   const teacherLessons = lessons.data?.asTeacher || [];
@@ -41,7 +48,9 @@ export function TeacherDashboard({ auth, onAuth }: { auth: AuthState | null; onA
   return <div className="content-page role-dashboard">
     <TitleBlock eyebrow="TEACHER WORKSPACE" title="Your teaching dashboard" text="Connect with students, manage lesson requests and grow your teaching practice."/>
     <Status error={profile.error || lessons.error}/>
-    <section className="role-hero"><div><span className="hero-tag"><Icon name="user" size={14}/> TEACH WITH KINDNESS ONE</span><h2>{profile.data?.profile?.headline || 'Build your teaching profile'}</h2><p>{profile.data?.profile ? 'Students can find you once your profile is reviewed and approved.' : 'Create a profile so students can discover your subjects, experience and lesson format.'}</p></div><button className="button hero-button" onClick={() => navigate('teachers')}>{profile.data?.profile ? 'Manage profile' : 'Apply to teach'} <Icon name="arrow" size={16}/></button></section>
+    <section className="role-hero"><div><span className="hero-tag"><Icon name="user" size={14}/> TEACH WITH KINDNESS ONE</span><h2>{profile.data?.profile?.headline || 'Build your teaching profile'}</h2><p>{profile.data?.profile ? 'Students can find you once your profile is reviewed and approved.' : 'Complete your educational profile so students can discover your subjects, experience and lesson format.'}</p></div><button className="button hero-button" onClick={() => navigate('teachers')}>{profile.data?.profile ? 'Manage profile' : 'Open teaching centre'} <Icon name="arrow" size={16}/></button></section>
+    {!profile.data?.profile && <section className="role-section"><div className="role-heading"><div><span className="eyebrow">FIRST STEP</span><h2>Complete your teacher profile</h2><p>Add your teaching identity, educational field, subjects, contact details and lesson hours. Your application stays private until it is reviewed.</p></div></div><TeacherForm profile={null} token={auth.token} reload={profile.reload}/></section>}
+    {profile.data?.profile && <TeacherAssessment profile={profile.data.profile} onAssessment={onAssessment}/>}
     {profile.data?.profile?.status && <div className="role-status"><span>Profile status: <strong>{label(profile.data.profile.status)}</strong></span>{profile.data.profile.adminNote && <small>{profile.data.profile.adminNote}</small>}{!profile.data.profile.documentId && <small>Upload an ID or certificate before approval.</small>}</div>}
     <div className="role-metrics"><Metric icon="clipboard" value={pending} label="New requests" tone="violet"/><Metric icon="clock" value={active} label="Active lessons" tone="mint"/><Metric icon="chart" value={naira(earned)} label="Completed earnings" tone="peach"/></div>
     <section className="role-section"><div className="role-heading"><div><span className="eyebrow">STUDENT CONNECTIONS</span><h2>Lesson requests</h2><p>Review requests, accept suitable students and follow each lesson to completion.</p></div><a className="text-button" href="#/teachers">Open teaching centre <Icon name="arrow" size={16}/></a></div><TeacherRequests lessons={teacherLessons}/></section>

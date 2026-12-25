@@ -20,7 +20,9 @@ export class TeachersService {
 
   private card(t: Listed) {
     return { id: t.id, name: t.user.name, headline: t.headline, bio: t.bio, qualifications: t.qualifications, subjects: t.subjects,
-      levels: t.levels, state: t.state, town: t.town, mode: t.mode, feeKobo: t.feeKobo };
+      levels: t.levels, teacherType: t.teacherType, teachingTrack: t.teachingTrack, islamicSubjects: t.islamicSubjects,
+      yearsExperience: t.yearsExperience, institution: t.institution, teachingLanguages: t.teachingLanguages,
+      availableDays: t.availableDays, availability: t.availability, state: t.state, town: t.town, mode: t.mode, feeKobo: t.feeKobo };
   }
 
   async list(filter: { subject?: string; state?: string }) {
@@ -40,10 +42,13 @@ export class TeachersService {
   /** Any change to a public profile goes back to an administrator before students see it. */
   async save(userId: string, dto: TeacherProfileDto) {
     const existing = await this.db.teacherProfile.findUnique({ where: { userId } });
-    const { feeNaira, ...fields } = dto;
-    const data = { ...fields, subjects: dto.subjects.map(s => s.trim()).filter(Boolean), feeKobo: feeNaira * 100 };
+    const { feeNaira, availability, ...fields } = dto;
+    const data = { ...fields, subjects: dto.subjects.map(s => s.trim()).filter(Boolean), feeKobo: feeNaira * 100,
+      ...(availability ? { availability: availability as Prisma.InputJsonValue } : {}) };
     const status: TeacherStatus = existing?.status === 'SUSPENDED' ? 'SUSPENDED' : 'PENDING';
-    return this.db.teacherProfile.upsert({ where: { userId }, create: { userId, ...data }, update: { ...data, status } });
+    return this.db.teacherProfile.upsert({ where: { userId },
+      create: { userId, ...data } as Prisma.TeacherProfileUncheckedCreateInput,
+      update: { ...data, status } as Prisma.TeacherProfileUncheckedUpdateInput });
   }
 
   async uploadDocument(userId: string, file?: Upload) {

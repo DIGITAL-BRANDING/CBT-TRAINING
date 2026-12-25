@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUrl, IsUUID,
+  ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUrl, IsUUID,
   Length, Matches, Max, MaxLength, Min,
 } from 'class-validator';
 
@@ -31,7 +31,16 @@ export class TeacherProfileDto {
   @IsString() @Length(20, 1500) bio: string;
   @IsString() @Length(3, 500) qualifications: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(12) @IsString({ each: true }) @Length(2, 50, { each: true }) subjects: string[];
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(6) @IsIn(['PRIMARY', 'JSS', 'SSS', 'JAMB', 'OTHER'], { each: true }) levels: string[];
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(7) @IsIn(['PRIMARY', 'JSS', 'SSS', 'TERTIARY', 'JAMB', 'OTHER'], { each: true }) levels: string[];
+  @IsIn(['ISLAMIC', 'WESTERN', 'BOTH', 'VOCATIONAL']) teacherType: 'ISLAMIC' | 'WESTERN' | 'BOTH' | 'VOCATIONAL';
+  @IsOptional() @IsIn(['SCIENCE', 'ART', 'COMMERCIAL', 'SOCIAL_SCIENCE', 'TECHNICAL', 'VOCATIONAL', 'GENERAL', 'ISLAMIC']) teachingTrack?: string;
+  @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @Length(2, 80, { each: true }) islamicSubjects: string[];
+  @IsOptional() @IsInt() @Min(0) @Max(60) yearsExperience?: number;
+  @IsOptional() @IsString() @MaxLength(160) institution?: string;
+  @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @Length(2, 40, { each: true }) teachingLanguages: string[];
+  @IsOptional() @Matches(PHONE, { message: 'Enter a Nigerian WhatsApp number such as 08012345678.' }) whatsapp?: string;
+  @IsArray() @ArrayMaxSize(7) @IsIn(['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'], { each: true }) availableDays: string[];
+  @IsOptional() @IsObject() availability?: Record<string, unknown>;
   @IsString() @Length(2, 40) state: string;
   @IsString() @Length(2, 60) town: string;
   @IsIn(['ONLINE', 'PHYSICAL', 'BOTH']) mode: 'ONLINE' | 'PHYSICAL' | 'BOTH';

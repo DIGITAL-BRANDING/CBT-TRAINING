@@ -22,6 +22,7 @@ export function WalletPage({ auth, onAuth, onProfileSaved, onSignedOut }: { auth
   const [notice, setNotice] = useState('');
   const [contact, setContact] = useState({ email: auth?.user.email || '', phone: auth?.user.phone || '' });
   const [password, setPassword] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const [showPasswords, setShowPasswords] = useState({ current: false, new: false, confirm: false });
   const token = auth?.token;
   const load = useCallback(async () => {
     if (!token) return;
@@ -108,9 +109,9 @@ export function WalletPage({ auth, onAuth, onProfileSaved, onSignedOut }: { auth
         <button className="button primary" disabled={busy === 'profile'}>{busy === 'profile' ? 'Saving details…' : 'Save and get account numbers'} <Icon name="arrow" size={16}/></button></form>
     </section>}
     <section className="panel wallet-panel wallet-contact"><div className="section-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div><Icon name="lock" size={22}/></div><p>Changing your password signs out all other active sessions.</p>
-      <form className="wallet-form wallet-contact-form" onSubmit={changePassword}><label>Current password<input type="password" required minLength={8} value={password.currentPassword} onChange={e => setPassword({ ...password, currentPassword: e.target.value })}/></label>
-        <label>New password<input type="password" required minLength={8} value={password.newPassword} onChange={e => setPassword({ ...password, newPassword: e.target.value })}/></label>
-        <label>Confirm new password<input type="password" required minLength={8} value={password.confirm} onChange={e => setPassword({ ...password, confirm: e.target.value })}/></label>
+      <form className="wallet-form wallet-contact-form" onSubmit={changePassword}><label>Current password<span className="password-field"><input type={showPasswords.current ? 'text' : 'password'} required minLength={8} value={password.currentPassword} onChange={e => setPassword({ ...password, currentPassword: e.target.value })}/><button type="button" className="password-toggle" aria-label={showPasswords.current ? 'Hide current password' : 'Show current password'} onClick={() => setShowPasswords(old => ({ ...old, current: !old.current }))}><Icon name={showPasswords.current ? 'eye-off' : 'eye'} size={18}/></button></span></label>
+        <label>New password<span className="password-field"><input type={showPasswords.new ? 'text' : 'password'} required minLength={8} value={password.newPassword} onChange={e => setPassword({ ...password, newPassword: e.target.value })}/><button type="button" className="password-toggle" aria-label={showPasswords.new ? 'Hide new password' : 'Show new password'} onClick={() => setShowPasswords(old => ({ ...old, new: !old.new }))}><Icon name={showPasswords.new ? 'eye-off' : 'eye'} size={18}/></button></span></label>
+        <label>Confirm new password<span className="password-field"><input type={showPasswords.confirm ? 'text' : 'password'} required minLength={8} value={password.confirm} onChange={e => setPassword({ ...password, confirm: e.target.value })}/><button type="button" className="password-toggle" aria-label={showPasswords.confirm ? 'Hide password confirmation' : 'Show password confirmation'} onClick={() => setShowPasswords(old => ({ ...old, confirm: !old.confirm }))}><Icon name={showPasswords.confirm ? 'eye-off' : 'eye'} size={18}/></button></span></label>
         <button className="button secondary" disabled={busy === 'password'}>{busy === 'password' ? 'Changing password…' : 'Change password'} <Icon name="arrow" size={16}/></button></form>
     </section>
     <section className="wallet-balance"><span className="eyebrow">AVAILABLE BALANCE</span><strong>{naira(data?.balanceKobo || 0)}</strong><span>{settings.siteName} student wallet</span>
