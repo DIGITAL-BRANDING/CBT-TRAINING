@@ -187,9 +187,16 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   }
   const questionLimit = (code: string) => code === 'ENG' ? 60 : 40;
   const questionChoices = (code: string) => code === 'ENG' ? [10, 20, 30, 40, 50, 60] : [10, 20, 30, 40];
-  const valid = !!body && subjects.every(code => visible.some(s => s.code === code && s.questionCount !== 0)) &&
-    (selectedExam === 'JAMB' ? subjects.length === 4 && subjects.includes('ENG') : subjects.length >= 1 && subjects.length <= 9) &&
-    (mode !== 'PRACTICE' || year !== '');
+  const missingSubjectCount = selectedExam === 'JAMB' && subjects.length !== 4;
+  const unavailableSelectedSubject = subjects.find(code => !visible.some(s => s.code === code && s.questionCount !== 0));
+  const setupIssue = !body ? 'Exam subjects are still loading.'
+    : missingSubjectCount ? `JAMB needs 4 subjects including Use of English. You have selected ${subjects.length} of 4.`
+    : selectedExam === 'JAMB' && !subjects.includes('ENG') ? 'Use of English is compulsory for JAMB.'
+    : subjects.length === 0 ? 'Choose at least one subject to continue.'
+    : unavailableSelectedSubject ? `${body.subjects.find(s => s.code === unavailableSelectedSubject)?.name || unavailableSelectedSubject} has no published questions yet. Choose another subject.`
+    : mode === 'PRACTICE' && year === '' ? 'Choose a question year for Practice mode.'
+    : '';
+  const valid = !setupIssue;
   async function start() {
     if (!auth) { onAuth(); return; }
     if (!valid) return;
@@ -250,9 +257,9 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
         <div className="cbt-shuffle-settings"><label><input type="checkbox" checked={shuffleQuestions} onChange={e => setShuffleQuestions(e.target.checked)}/> Shuffle questions</label><label><input type="checkbox" checked={shuffleOptions} onChange={e => setShuffleOptions(e.target.checked)}/> Shuffle options</label></div>
         <details className="cbt-instructions"><summary>Read CBT instructions</summary><ul><li>Choose one answer for each question. Your answers save as you work.</li><li>Use the question numbers to jump between questions, and flag items to revisit.</li><li>Submit when you are ready; the timer ends the session automatically.</li></ul></details>
       </>}
-      {mode === 'EXAM' && <p className="notice">Exam mode uses the board’s configured question counts and duration. Available questions may be fewer.</p>}
+      {mode === 'EXAM' && <p className="notice">Exam mode uses the configured question counts and timer for {selectedExam}. JAMB needs four subjects including Use of English. If fewer published questions are available for a subject, the session will use the available questions.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="setup-footer"><span>Questions depend on the available question bank.</span><button className="button primary" disabled={!valid || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div>
+      <div className="setup-footer"><span className={!valid ? 'setup-requirement' : ''} role={!valid ? 'status' : undefined}>{setupIssue || (mode === 'EXAM' ? `${subjects.length} subject${subjects.length === 1 ? '' : 's'} selected · exam timer starts when you begin` : 'Choose a year and subjects with published questions to continue.')}</span><button className="button primary" title={!valid ? setupIssue : undefined} disabled={!valid || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div>
     </section>
   </div>;
 }
