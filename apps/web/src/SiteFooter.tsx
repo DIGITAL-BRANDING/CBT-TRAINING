@@ -108,7 +108,7 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
       </nav>
     </div>
     <div className="footer-bottom"><div className="footer-wrap footer-bottom-inner">
-      <p>© {new Date().getFullYear()} {settings.siteName}. All rights reserved.</p>
+      <div className="footer-bottom-copy"><p>© {new Date().getFullYear()} {settings.siteName}. All rights reserved.</p><small>Forwarded By Imam Musa Family</small></div>
       <nav className="footer-shortcuts" aria-label="Quick links">
         {[
           { href: '#/', icon: 'home', label: 'Home' }, { href: '#/practice', icon: 'clipboard', label: 'Practice' },

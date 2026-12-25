@@ -12,15 +12,15 @@ const signupRoles: Array<{ value: SignupRole; title: string; description: string
   { value: 'GUARDIAN', title: 'Parent / Guardian', description: 'Support a learner and follow progress', icon: 'users' },
 ];
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose, preventClose = false }: { title: string; children: ReactNode; onClose: () => void; preventClose?: boolean }) {
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape' && !preventClose) onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  }, [onClose, preventClose]);
+  return <div className="modal-backdrop" onMouseDown={e => { if (!preventClose && e.target === e.currentTarget) onClose(); }}>
     <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="modal-heading"><h2>{title}</h2><button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close"/></button></div>
+      <div className="modal-heading"><h2>{title}</h2><button className="icon-button" aria-label="Close" disabled={preventClose} onClick={onClose}><Icon name="close"/></button></div>
       {children}
     </div>
   </div>;
@@ -36,7 +36,8 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError('');
+    e.preventDefault(); const startedAt = Date.now(); setBusy(true); setError('');
+    let completedAuth: AuthState | null = null;
     try {
       let auth: AuthState;
       if (register) {
@@ -45,10 +46,14 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
       } else {
         auth = await signIn(identifier.trim(), password);
       }
-      onSuccess(auth);
-    } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+      completedAuth = auth;
+    } catch (e) { setError(messageOf(e)); }
+    const visibleFor = Date.now() - startedAt;
+    if (visibleFor < 650) await new Promise(resolve => window.setTimeout(resolve, 650 - visibleFor));
+    setBusy(false);
+    if (completedAuth) onSuccess(completedAuth);
   }
-  return <Modal title={register ? 'Create your account' : 'Welcome back'} onClose={onClose}>
+  return <Modal title={register ? 'Create your account' : 'Welcome back'} onClose={onClose} preventClose={busy}>
     <div className="auth-intro"><BrandMark size={38}/><p>{register ? 'Save your practice and track your progress.' : 'Sign in to continue your student workspace.'}</p></div>
     <form className="auth-form" onSubmit={submit}>
       {register && <label>Your name<input autoFocus required minLength={2} maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder="Full name"/></label>}
@@ -59,5 +64,6 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }: { onCl
       <button className="button primary full" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} <Icon name="arrow" size={17}/></button>
     </form>
     <p className="auth-switch">{register ? 'Already have an account?' : `New to ${settings.siteName}?`} <button className="text-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Sign in' : 'Create account'}</button></p>
+    {busy && <div className="auth-loading" role="status" aria-live="polite"><div className="auth-loading-card"><span className="auth-loading-mark"><BrandMark size={58}/><i/><i/><i/></span><strong>{register ? 'Creating your account' : 'Signing you in'}</strong><p>Getting your Kindness One workspace ready…</p><span className="auth-loading-dots"><i/><i/><i/></span><small>FORWARDED BY IMAM MUSA FAMILY</small></div></div>}
   </Modal>;
 }
