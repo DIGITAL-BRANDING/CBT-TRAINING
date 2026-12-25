@@ -46,11 +46,54 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
     }
   }, [now, auth, saved, id]);
   const questions = useMemo(() => saved?.session.subjects.flatMap(s => s.questions.map(q => ({ ...q, subject: s.code }))) || [], [saved?.session]);
+  const q = questions.length ? questions[Math.min(index, questions.length - 1)] : null;
   const change = useCallback(async (questionId: string, patch: Partial<Pick<Answer, 'optionLabel' | 'flagged'>>) => {
     if (!auth) return;
     try { await editAnswer(auth.user.id, id, questionId, patch); setError(''); void syncQueue(auth); }
     catch (e) { setError(messageOf(e)); }
   }, [auth, id]);
+  const answer = q && saved?.answers[q.id];
+  const seconds = saved ? Math.max(0, Math.ceil((Date.parse(saved.session.deadline) - now) / 1000)) : 0;
+  const answered = saved ? questions.filter(x => !!saved.answers[x.id]?.optionLabel).length : 0;
+  const flagged = saved ? questions.filter(x => !!saved.answers[x.id]?.flagged).length : 0;
+  const locked = !saved || saved.pendingSubmit || seconds <= 0;
+  const feedback = q && saved?.feedback[q.id];
+  useEffect(() => {
+    if (!auth || !saved || !q || saved.result) return;
+    const activeQuestion = q;
+    const activeAnswer = answer;
+    function onKeyDown(event: KeyboardEvent) {
+      if (confirm) {
+        if (event.key === 'Escape') { event.preventDefault(); setConfirm(false); }
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && key === 'enter') {
+        if (!locked) { event.preventDefault(); setConfirm(true); }
+        return;
+      }
+      if (key === 'arrowleft' || key === 'pageup' || key === 'p') {
+        event.preventDefault(); setIndex(current => Math.max(0, current - 1)); return;
+      }
+      if (key === 'arrowright' || key === 'pagedown' || key === 'n') {
+        event.preventDefault(); setIndex(current => Math.min(questions.length - 1, current + 1)); return;
+      }
+      if (key === 'home') { event.preventDefault(); setIndex(0); return; }
+      if (key === 'end') { event.preventDefault(); setIndex(questions.length - 1); return; }
+      if (key === 's') { if (!locked) { event.preventDefault(); setConfirm(true); } return; }
+      if (key === 'f') { if (!locked) { event.preventDefault(); void change(activeQuestion.id, { flagged: !activeAnswer?.flagged }); } return; }
+      if (locked) return;
+      const numericIndex = /^[1-5]$/.test(key) ? Number(key) - 1 : -1;
+      const optionLabel = /^[a-e]$/.test(key) ? key.toUpperCase() : activeQuestion.options[numericIndex]?.label;
+      if (optionLabel && activeQuestion.options.some(option => option.label === optionLabel)) {
+        event.preventDefault(); void change(activeQuestion.id, { optionLabel });
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [auth, saved, q, questions.length, confirm, locked, answer?.flagged, change]);
   async function submit() {
     if (!auth) return;
     setWorking(true);
@@ -59,23 +102,24 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
   }
   if (!auth) return <div className="panel"><Empty title="Sign in to open this session" text="Your saved work is linked to your account." action={<button className="button primary" onClick={onAuth}>Sign in</button>}/></div>;
   if (loading) return <p className="notice">Loading session…</p>;
-  if (!saved || !questions.length) return <div className="panel"><Empty title="Session unavailable" text={error || 'Connect to load this session.'} action={<button className="text-button" onClick={() => navigate('results')}>Back to results</button>}/></div>;
-  const q = questions[Math.min(index, questions.length - 1)];
-  const answer = saved.answers[q.id];
-  const seconds = Math.max(0, Math.ceil((Date.parse(saved.session.deadline) - now) / 1000));
-  const answered = questions.filter(x => !!saved.answers[x.id]?.optionLabel).length;
-  const flagged = questions.filter(x => !!saved.answers[x.id]?.flagged).length;
-  const locked = saved.pendingSubmit || seconds <= 0;
-  const feedback = saved.feedback[q.id];
+  if (!saved || !q) return <div className="panel"><Empty title="Session unavailable" text={error || 'Connect to load this session.'} action={<button className="text-button" onClick={() => navigate('results')}>Back to results</button>}/></div>;
+  const currentSubject = saved.session.subjects.find(subject => subject.code === q.subject);
+  const currentSubjectAnswered = currentSubject?.questions.filter(question => !!saved.answers[question.id]?.optionLabel).length || 0;
   return <div className="content-page session-page">
-    <div className="session-heading"><div className="page-title"><span className="eyebrow">{saved.session.exam} · {saved.session.mode === 'PRACTICE' ? 'PRACTICE' : 'EXAM'}</span><h1>Session workspace</h1><p>{answered} of {questions.length} questions answered</p></div>
+    <div className="session-heading"><div className="page-title"><span className="eyebrow">{saved.session.exam} · {saved.session.mode === 'PRACTICE' ? 'PRACTICE MODE' : 'EXAM MODE'}</span><h1>CBT Practice</h1><p>{answered} of {questions.length} questions answered · {flagged} flagged</p></div>
       <div className={'timer ' + (seconds < 60 ? 'urgent' : '')}><Icon name="clock"/>{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</div></div>
     <div className="progress-track"><span style={{ width: (answered / questions.length * 100) + '%' }}/></div>
     {error && <p className="error" role="alert">{error}</p>}
     {saved.syncError && <p className="notice">{saved.syncError}</p>}
     {saved.pendingSubmit && <div className="notice"><strong>Submission queued.</strong> Your work will be submitted when the connection returns. <button className="text-button" onClick={() => { void syncQueue(auth).then(issue => { if (issue) setError(issue); }); }}>Retry sync</button></div>}
+    <div className="cbt-subject-tabs" aria-label="Session subjects">{saved.session.subjects.map(subject => {
+      const firstQuestion = questions.findIndex(question => question.subject === subject.code);
+      const activeSubject = subject.code === q.subject;
+      const subjectAnswered = subject.questions.filter(question => !!saved.answers[question.id]?.optionLabel).length;
+      return <button key={subject.code} className={activeSubject ? 'active' : ''} aria-current={activeSubject ? 'page' : undefined} onClick={() => setIndex(firstQuestion)}><span>{subject.name}</span><small>{subjectAnswered}/{subject.questions.length}</small></button>;
+    })}</div>
     <div className="session-layout"><div className="panel question-panel">
-      <div className="question-meta"><span>{q.subject}{q.isStarter ? ' · Starter practice' : ''}</span><span>Question {index + 1} of {questions.length}</span></div>
+      <div className="question-meta"><span>{currentSubject?.name || q.subject}{q.isStarter ? ' · Starter practice' : ''}</span><span>Question {index + 1} of {questions.length} · {currentSubjectAnswered} answered in this subject</span></div>
       <h2>{q.stem}</h2>
       {q.imageUrl && <img className="question-image" src={q.imageUrl} alt="Question illustration"/>}
       <div className="options">{q.options.map(o => <button key={o.label} disabled={locked} aria-pressed={answer?.optionLabel === o.label} className={'option ' + (answer?.optionLabel === o.label ? 'chosen' : '')} onClick={() => { void change(q.id, { optionLabel: o.label }); }}><b>{o.label}</b>{o.text}</button>)}</div>
@@ -84,6 +128,7 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
       <div className="question-controls"><button className={'button secondary ' + (answer?.flagged ? 'flagged' : '')} disabled={locked} onClick={() => { void change(q.id, { flagged: !answer?.flagged }); }}><Icon name="flag" size={17}/>{answer?.flagged ? 'Flagged' : 'Flag'}</button>
         {answer?.optionLabel && <button className="text-button" disabled={locked} onClick={() => { void change(q.id, { optionLabel: null }); }}>Clear answer</button>}
       </div>
+      <div className="cbt-keyboard-help"><strong>Keyboard shortcuts</strong><span><kbd>A–E</kbd> or <kbd>1–5</kbd> answer</span><span><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>F</kbd> flag</span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> submit</span></div>
       <div className="question-nav"><button className="button secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous</button>
         <button className="button primary" onClick={() => index < questions.length - 1 ? setIndex(index + 1) : setConfirm(true)}>{index < questions.length - 1 ? 'Next question' : 'Review & submit'} <Icon name="arrow" size={17}/></button></div>
     </div><aside className="panel navigator"><h2>Question navigator</h2><p>Jump to any question.</p>
@@ -104,6 +149,7 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('ALL');
+  const [view, setView] = useState<'SUMMARY' | 'CORRECTIONS'>('SUMMARY');
   useEffect(() => {
     if (!auth) return;
     let live = true;
@@ -121,14 +167,30 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
   if (!auth) return <div className="panel"><Empty title="Sign in to see results" text="Results belong to your student account." action={<button className="button primary" onClick={onAuth}>Sign in</button>}/></div>;
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!result) return <p className="notice">Loading your result…</p>;
+  const total = result.review.length;
+  const attempted = result.review.filter(item => !!item.yourAnswer).length;
+  const scorePercent = result.maxScore ? Math.round(result.totalScore / result.maxScore * 100) : 0;
+  const timeSpent = result.submittedAt ? Math.max(0, Math.round((Date.parse(result.submittedAt) - Date.parse(result.startedAt)) / 1000)) : 0;
+  const hours = Math.floor(timeSpent / 3600), minutes = Math.floor((timeSpent % 3600) / 60), seconds = timeSpent % 60;
+  const timeLabel = hours ? `${hours}h ${minutes}m ${seconds}s` : minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
+  const speed = timeSpent ? (attempted / (timeSpent / 60)).toFixed(1) : '0.0';
   const review = result.review.filter(r => filter === 'ALL' || (filter === 'CORRECT' ? r.isCorrect : !r.isCorrect));
-  return <div className="content-page"><div className="page-title"><span className="eyebrow">SESSION RESULT</span><h1>{result.exam} results</h1><p>Review your answers and focus on the questions that need work.</p></div>
-    <div className="score-panel"><span className="tile-icon"><Icon name="award" size={26}/></span><div><small>Total score</small><strong>{result.totalScore} <em>/ {result.maxScore}</em></strong></div></div>
-    <div className="score-grid">{result.subjects.map(s => <div className="panel score-card" key={s.code}><strong>{s.name}</strong><span>{s.score}%</span><small>{s.correct} of {s.total} correct</small></div>)}</div>
-    <div className="section-heading"><div><h2>Answer review</h2><p>Open a question to see the explanation.</p></div><select aria-label="Filter review" value={filter} onChange={e => setFilter(e.target.value)}><option value="ALL">All answers</option><option value="CORRECT">Correct</option><option value="OTHER">Incorrect / unanswered</option></select></div>
-    <div className="review-list">{review.map(r => <details className="panel review-item" key={r.questionId}><summary><span className={'review-badge ' + (r.isCorrect ? 'correct' : 'incorrect')}><Icon name={r.isCorrect ? 'check' : 'close'} size={16}/></span><span><small>{r.subject} · Question {r.position}</small><strong>{r.stem}</strong></span><Icon name="down" size={18}/></summary>
-      <div className="review-content">{r.imageUrl && <img className="question-image" src={r.imageUrl} alt="Question illustration"/>}<p>Your answer <b>{r.yourAnswer || 'Unanswered'}</b></p><p>Correct answer <b>{r.correctAnswer || '—'}</b></p>{r.explanation && <p>{r.explanation}</p>}</div>
-    </details>)}</div>
-    <button className="button secondary" onClick={() => navigate('results')}>Back to results</button>
+  return <div className="content-page result-page"><div className="page-title"><span className="eyebrow">SESSION RESULT</span><h1>{result.exam} practice result</h1><p>Your answers have been submitted. Review your score or open corrections to learn from each question.</p></div>
+    <div className="result-tabs" role="tablist" aria-label="Result sections"><button role="tab" aria-selected={view === 'SUMMARY'} className={view === 'SUMMARY' ? 'active' : ''} onClick={() => setView('SUMMARY')}>Result summary</button><button role="tab" aria-selected={view === 'CORRECTIONS'} className={view === 'CORRECTIONS' ? 'active' : ''} onClick={() => setView('CORRECTIONS')}>Corrections <span>{total}</span></button></div>
+    {view === 'SUMMARY' ? <>
+      <section className="panel result-summary-panel"><div className="result-rings">
+        <div className="result-ring-wrap"><strong>Score</strong><div className="result-ring" style={{ background: `conic-gradient(var(--primary) ${scorePercent}%, #e5e7ef ${scorePercent}% 100%)` }}><span>{scorePercent}%</span></div></div>
+        <div className="result-ring-wrap"><strong>Attempted</strong><div className="result-ring" style={{ background: `conic-gradient(#ee5a32 ${total ? attempted / total * 100 : 0}%, #e5e7ef ${total ? attempted / total * 100 : 0}% 100%)` }}><span>{total ? Math.round(attempted / total * 100) : 0}%</span></div></div>
+      </div><div className="result-facts"><div><span>Total score</span><strong>{result.totalScore} / {result.maxScore}</strong></div><div><span>Questions attempted</span><strong>{attempted} / {total}</strong></div><div><span>Time spent</span><strong>{timeLabel}</strong></div><div><span>Attempt speed</span><strong>{speed} questions / min</strong></div></div></section>
+      <section className="result-subject-section"><div className="section-heading"><div><h2>Subject scores</h2><p>See how you did in each selected subject.</p></div><button className="button secondary" onClick={() => window.print()}>Print result</button></div>
+        <div className="score-grid">{result.subjects.map(s => <div className="panel score-card" key={s.code}><strong>{s.name}</strong><span>{s.score}%</span><small>{s.correct} of {s.total} correct</small></div>)}</div>
+      </section><button className="button primary result-correction-cta" onClick={() => setView('CORRECTIONS')}>Review corrections <Icon name="arrow" size={17}/></button>
+    </> : <>
+      <div className="section-heading"><div><h2>Corrections</h2><p>Open a question to see your answer, the correct answer and any explanation.</p></div><select aria-label="Filter corrections" value={filter} onChange={e => setFilter(e.target.value)}><option value="ALL">All answers</option><option value="CORRECT">Correct</option><option value="OTHER">Incorrect / unanswered</option></select></div>
+      <div className="review-list">{review.map(r => <details className="panel review-item" key={r.questionId}><summary><span className={'review-badge ' + (r.isCorrect ? 'correct' : 'incorrect')}><Icon name={r.isCorrect ? 'check' : 'close'} size={16}/></span><span><small>{r.subject} · Question {r.position}</small><strong>{r.stem}</strong></span><Icon name="down" size={18}/></summary>
+        <div className="review-content">{r.imageUrl && <img className="question-image" src={r.imageUrl} alt="Question illustration"/>}<p>Your answer <b>{r.yourAnswer || 'Unanswered'}</b></p><p>Correct answer <b>{r.correctAnswer || '—'}</b></p>{r.explanation && <p>{r.explanation}</p>}</div>
+      </details>)}</div>
+    </>}
+    <button className="button secondary" onClick={() => navigate('results')}>Back to results history</button>
   </div>;
 }

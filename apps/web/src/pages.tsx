@@ -189,8 +189,8 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
       navigate('session/' + session.sessionId);
     } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
   }
-  return <div className="content-page">
-    <div className="page-title"><span className="eyebrow">PRACTICE SETUP</span><h1>Set up a session</h1><p>Choose your exam, subjects and pace.</p></div>
+  return <div className="content-page cbt-setup-page">
+    <div className="page-title"><span className="eyebrow">CBT PRACTICE SETUP</span><h1>Set up your CBT session</h1><p>Choose your exam board, subjects, question year and session pace.</p></div>
     <section className="panel setup-panel"><div className="step-heading"><span>1</span><div><h2>Exam board</h2><p>Choose the exam you are preparing for.</p></div></div>
       <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} selected={selectedExam === code} onClick={() => setSelectedExam(code)}/>)}</div>
     </section>

@@ -30,7 +30,7 @@ const links = [
   { route: 'teacher-assessment', label: 'Teaching assessment', icon: 'clipboard' },
   { route: 'agent-dashboard', label: 'Agent dashboard', icon: 'briefcase' },
   { route: 'family-dashboard', label: 'Family dashboard', icon: 'users' },
-  { route: 'practice', label: 'Practice', icon: 'clipboard' },
+  { route: 'practice', label: 'CBT Practice', icon: 'clipboard' },
   { route: 'bank', label: 'Question bank', icon: 'book' },
   { route: 'science-class', label: 'Science class', icon: 'flask' },
   { route: 'results', label: 'My results', icon: 'chart' },
@@ -190,6 +190,7 @@ export default function App() {
   }
   function changeExam(code: string) { setSelectedExam(code); setPracticePreset(null); }
   const section = route.split('/')[0];
+  const cbtRoute = section === 'practice' || (['session', 'result'].includes(section) && !!route.split('/')[1]);
   useEffect(() => {
     if (!auth) return;
     const roleHomeRoutes = ['overview', 'teacher-dashboard', 'agent-dashboard', 'family-dashboard'];
@@ -216,9 +217,21 @@ export default function App() {
     <main className="board-content"><AdminWorkspace auth={auth} onAuth={openAuth} catalog={catalog}/></main>
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </div>;
+  if (cbtRoute) return <div className="cbt-workspace">
+    <header className="cbt-workspace-header"><button className="cbt-exit" onClick={() => navigate(dashboardForRole(auth?.user.role))}><Icon name="chevron" size={18}/> <span>Exit CBT</span></button>
+      <a className="cbt-workspace-brand" href="#/practice" aria-label="CBT Practice"><BrandMark size={34}/><span><strong>{settings.siteName}</strong><small>CBT Practice</small></span></a>
+      <div className="cbt-workspace-actions"><span className={'cbt-online ' + (online ? '' : 'offline')}><Icon name={online ? 'wifi' : 'offline'} size={15}/>{online ? 'Online' : 'Offline'}</span><ThemeSwitcher compact/>
+        {auth && <span className="cbt-candidate">{auth.user.name}</span>}</div>
+    </header>
+    <main className="cbt-workspace-main">
+      {section === 'practice' ? <PracticePage catalog={catalog} selectedExam={selectedExam} setSelectedExam={changeExam} preset={practicePreset} auth={auth} onAuth={openAuth}/> :
+        section === 'session' && route.split('/')[1] ? <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/> :
+          <ResultPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>}
+    </main>
+    {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
+  </div>;
   let content;
-  if (section === 'practice') content = <PracticePage catalog={catalog} selectedExam={selectedExam} setSelectedExam={changeExam} preset={practicePreset} auth={auth} onAuth={openAuth}/>;
-  else if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
+  if (section === 'bank') content = <BankPage catalog={catalog} auth={auth} onAuth={openAuth}/>;
   else if (section === 'science-class') content = <ScienceClassPage/>;
   else if (section === 'results') content = <ResultsPage history={history} auth={auth} onAuth={openAuth}/>;
   else if (section === 'services') content = <ResultServicesPage parts={route.split('/')} auth={auth} onAuth={openAuth}/>;
@@ -238,8 +251,6 @@ export default function App() {
     if (!auth) return;
     const updated = { ...auth, user }; writeAuth(updated); setAuth(updated);
   }}/>;
-  else if (section === 'session' && route.split('/')[1]) content = <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
-  else if (section === 'result' && route.split('/')[1]) content = <ResultPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else content = <Dashboard history={history} queued={queued} auth={auth} onExam={selectExam} onAuth={openAuth}/>;
   return <div className="app-shell">
     {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
