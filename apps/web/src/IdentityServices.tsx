@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, downloadFile, messageOf } from './api';
 import type { AuthState } from './types';
 import { Icon } from './visuals';
@@ -11,8 +11,11 @@ type IdentityServiceCode =
   | 'BVN_SLIP_PREMIUM' | 'BVN_SLIP_STANDARD';
 type Service = { code: IdentityServiceCode; label: string; priceNaira: number };
 type Order = { id: string; status: string; details: Record<string, string | number | null> };
-type VerificationOrder = Order & { kind?: string; createdAt?: string; providerReference?: string | null; providerData?: unknown; hasVerificationSlip?: boolean };
+type VerificationOrder = Order & { kind?: string; clientRequestId?: string; createdAt?: string; providerReference?: string | null; providerData?: unknown; hasVerificationSlip?: boolean };
 type IdentityKind = 'nin' | 'bvn';
+type PendingIdentityRequest = { signature: string; id: string };
+const isOpenRequest = (status: string) => ['PROCESSING', 'PENDING', 'REVIEW'].includes(status);
+const requestStorageKey = (userId: string, type: IdentityKind, code: string) => `kindness-identity-request:${userId}:${type}:${code}`;
 
 export function verificationFields(value: unknown) {
   const rows: Array<{ label: string; value: string }> = [];
@@ -59,6 +62,8 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
   const [error, setError] = useState('');
   const [latestOrder, setLatestOrder] = useState<VerificationOrder | null>(null);
   const [orderBusy, setOrderBusy] = useState(false);
+  const [slipNotice, setSlipNotice] = useState('');
+  const requestRef = useRef<PendingIdentityRequest | null>(null);
   useEffect(() => {
     let live = true;
     api<{ configured: boolean; services: Service[] }>('/student-services/identity-services')
@@ -78,10 +83,21 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
     api<VerificationOrder[]>('/student-services/orders', { token: auth.token })
       .then(orders => {
         if (!live) return;
-        const latest = orders.find(order => order.kind === 'IDENTITY' && (type === 'bvn'
+        const matching = orders.filter(order => order.kind === 'IDENTITY' && (type === 'bvn'
           ? String(order.details.identityService || '').startsWith('BVN_')
           : !String(order.details.identityService || '').startsWith('BVN_')));
+        const latest = matching.find(order => isOpenRequest(order.status)) || matching[0];
         setLatestOrder(latest || null);
+        const openOrder = matching.find(order => isOpenRequest(order.status) && order.clientRequestId);
+        if (openOrder?.clientRequestId) {
+          const code = String(openOrder.details.identityService || '');
+          sessionStorage.setItem(requestStorageKey(auth.user.id, type, code), openOrder.clientRequestId);
+          requestRef.current = { signature: '', id: openOrder.clientRequestId };
+        }
+        const openCodes = new Set(matching.filter(order => isOpenRequest(order.status)).map(order => String(order.details.identityService || '')));
+        matching.filter(order => !isOpenRequest(order.status) && order.clientRequestId && !openCodes.has(String(order.details.identityService || ''))).forEach(order => {
+          sessionStorage.removeItem(requestStorageKey(auth.user.id, type, String(order.details.identityService || '')));
+        });
       })
       .catch(() => { if (live) setLatestOrder(null); });
     return () => { live = false; };
@@ -94,29 +110,73 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
     event.preventDefault();
     if (!auth) { onAuth(); return; }
     if (!serviceCode) return;
+    if (latestOrder && latestOrder.details.identityService === serviceCode && isOpenRequest(latestOrder.status)) {
+      setMessage('A request for this service is already processing. Check its status here or in My service orders before making another one.');
+      return;
+    }
     setBusy(true); setError(''); setMessage('');
-    const body = { clientRequestId: crypto.randomUUID(), kind: 'IDENTITY', identityService: serviceCode,
+    const request = { kind: 'IDENTITY', identityService: serviceCode,
       ...(kind === 'nin' ? { nin } : {}), ...(kind === 'phone' ? { identityPhone: phone } : {}), ...(kind === 'bvn' ? { bvn } : {}),
       ...(kind === 'demographic' ? { firstName, lastName, dob, ...(gender ? { gender } : {}) } : {}) };
+    const signature = JSON.stringify(request);
+    const storageKey = requestStorageKey(auth.user.id, type || 'nin', serviceCode);
+    const savedId = sessionStorage.getItem(storageKey);
+    if (savedId) requestRef.current = { signature, id: savedId };
+    else if (!requestRef.current || requestRef.current.signature !== signature) {
+      requestRef.current = { signature, id: crypto.randomUUID() };
+    }
+    const clientRequestId = requestRef.current.id;
+    sessionStorage.setItem(storageKey, clientRequestId);
+    const body = { ...request, clientRequestId };
     try {
-      const order = await api<VerificationOrder>('/student-services/orders', { token: auth.token, method: 'POST', body });
+      const order = await api<VerificationOrder>('/student-services/orders', { token: auth.token, method: 'POST', body, timeoutMs: 210_000 });
       const name = type === 'bvn' ? 'BVN' : 'NIN';
       setLatestOrder(order);
-      setMessage(order.status === 'COMPLETED' ? name + ' verification completed. Your printable slip is ready below.' : 'Request sent to K-Tech. Refresh the status here to get your slip when verification completes.');
-      setNin(''); setPhone(''); setBvn(''); setFirstName(''); setLastName(''); setDob(''); setGender('');
+      setSlipNotice('');
+      setMessage(order.status === 'COMPLETED'
+        ? name + ' verification succeeded. Download the printable slip below; if it is not ready yet, the saved transaction is in My service orders.'
+        : 'Request saved. Check the status below or in My service orders before trying again; repeating this request will use the same order.');
+      if (order.status === 'COMPLETED' || order.status === 'DECLINED') {
+        requestRef.current = null;
+        sessionStorage.removeItem(storageKey);
+        setNin(''); setPhone(''); setBvn(''); setFirstName(''); setLastName(''); setDob(''); setGender('');
+      } else sessionStorage.setItem(storageKey, clientRequestId);
       window.dispatchEvent(new Event('kindness-service-orders'));
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) {
+      const failureMessage = messageOf(e);
+      try {
+        const orders = await api<VerificationOrder[]>('/student-services/orders', { token: auth.token });
+        const saved = orders.find(order => order.clientRequestId === clientRequestId);
+        if (saved) {
+          setLatestOrder(saved);
+          setSlipNotice('Your request was saved even though the confirmation timed out. Check the status here or in My service orders before retrying.');
+          setMessage('We found your existing request. No new order was created.');
+          if (saved.status === 'DECLINED' || saved.status === 'COMPLETED') {
+            requestRef.current = null;
+            sessionStorage.removeItem(storageKey);
+          } else sessionStorage.setItem(storageKey, clientRequestId);
+          window.dispatchEvent(new Event('kindness-service-orders'));
+        } else setError(failureMessage);
+      } catch { setError(failureMessage); }
+    }
     finally { setBusy(false); }
   }
 
   async function refreshLatestOrder() {
     if (!auth || !latestOrder) return;
-    setOrderBusy(true); setError('');
+    setOrderBusy(true); setError(''); setSlipNotice('');
     try {
       const retry = latestOrder.status === 'REVIEW' && !latestOrder.providerReference;
-      const next = await api<VerificationOrder>('/student-services/orders/' + latestOrder.id + (retry ? '/retry' : '/refresh'), { token: auth.token, method: 'POST' });
+      const next = await api<VerificationOrder>('/student-services/orders/' + latestOrder.id + (retry ? '/retry' : '/refresh'), { token: auth.token, method: 'POST', timeoutMs: 210_000 });
       setLatestOrder(next);
-      setMessage(next.status === 'COMPLETED' ? 'Verification completed. Your printable slip is ready below.' : 'The request is still processing. You can refresh this status again shortly.');
+      if (!isOpenRequest(next.status)) {
+        const code = String(next.details.identityService || '');
+        sessionStorage.removeItem(requestStorageKey(auth.user.id, type || 'nin', code));
+        if (requestRef.current?.id === next.clientRequestId) requestRef.current = null;
+      }
+      setMessage(next.status === 'COMPLETED'
+        ? 'Verification completed. Try the PDF download below; if the slip is not available yet, your transaction is saved in My service orders.'
+        : 'The request is still processing. You can refresh this status again shortly.');
       window.dispatchEvent(new Event('kindness-service-orders'));
     } catch (e) { setError(messageOf(e)); }
     finally { setOrderBusy(false); }
@@ -124,9 +184,9 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
 
   async function downloadLatestSlip() {
     if (!auth || !latestOrder) return;
-    setOrderBusy(true); setError('');
+    setOrderBusy(true); setError(''); setSlipNotice('');
     try { await downloadFile('/student-services/orders/' + latestOrder.id + '/verification-slip', auth.token, (type || 'nin') + '-verification-slip.pdf'); }
-    catch (e) { setError(messageOf(e)); }
+    catch (e) { setSlipNotice('Verification succeeded, but the printable slip is not available on this page yet. Your transaction history is saved in My service orders; open it there and try the download again. ' + messageOf(e)); }
     finally { setOrderBusy(false); }
   }
 
@@ -166,12 +226,13 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
       <small>The service price is deducted from your Kindness One wallet. A rejected provider request is refunded automatically.</small>
     </form>}
     {latestOrder && <section className="panel identity-order-result" aria-live="polite">
-      <div className="identity-order-heading"><div><span className="eyebrow">{name} VERIFICATION</span><h2>{latestOrder.status === 'COMPLETED' ? 'Your verification slip is ready' : 'Verification request status'}</h2><p>Request {latestOrder.id.slice(0, 8)} · {latestOrder.status.replaceAll('_', ' ')}</p></div>
+      <div className="identity-order-heading"><div><span className="eyebrow">{name} VERIFICATION</span><h2>{latestOrder.status === 'COMPLETED' ? 'Verification completed' : 'Verification request status'}</h2><p>Request {latestOrder.id.slice(0, 8)} · {latestOrder.status.replaceAll('_', ' ')}</p></div>
         <span className={'identity-order-state ' + (latestOrder.status === 'COMPLETED' ? 'complete' : '')}>{latestOrder.status.replaceAll('_', ' ')}</span></div>
       {latestOrder.status === 'COMPLETED' ? <>
         {verificationFields(latestOrder.providerData).length > 0 && <dl className="identity-result-fields">{verificationFields(latestOrder.providerData).map((field, index) => <div key={field.label + index}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
         <div className="identity-result-actions"><button className="button primary" type="button" disabled={orderBusy} onClick={() => { void downloadLatestSlip(); }}>{orderBusy ? 'Preparing PDF…' : 'Download printable PDF'} <Icon name="arrow" size={16}/></button><a className="button secondary" href="#/orders">View service order</a></div>
       </> : <div className="identity-result-actions"><p>K-Tech has not completed this request yet. Check status here; the slip will appear on this page.</p><button className="button secondary" type="button" disabled={orderBusy} onClick={() => { void refreshLatestOrder(); }}>{orderBusy ? 'Checking…' : 'Refresh verification status'} <Icon name="refresh" size={16}/></button></div>}
+      {slipNotice && <p className="notice" role="status">{slipNotice} <a href="#/orders">Open My service orders</a></p>}
     </section>}
     {error && !scopedServices.length && <p className="error" role="alert">{error}</p>}
     <a className="text-button identity-orders-link" href="#/orders">View My service orders <Icon name="arrow" size={16}/></a>

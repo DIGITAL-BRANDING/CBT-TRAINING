@@ -23,6 +23,22 @@ export type IdentityService = { code: IdentityServiceCode; label: string; priceN
 export type IdentityPayload = { nin?: string; phone?: string; bvn?: string; firstName?: string; lastName?: string; dob?: string; gender?: 'MALE' | 'FEMALE' };
 type JsonObject = Record<string, unknown>;
 
+function requestTimeoutMs() {
+  const configured = Number(process.env.KTECH_REQUEST_TIMEOUT_MS);
+  return Number.isFinite(configured) && configured > 0
+    ? Math.min(180_000, Math.max(30_000, Math.trunc(configured)))
+    : 90_000;
+}
+
+function providerTimeoutError(error: unknown) {
+  if (error instanceof KtechApiError || error instanceof ServiceUnavailableException) return error;
+  const name = error && typeof error === 'object' && 'name' in error ? String((error as { name?: unknown }).name) : '';
+  if (name === 'TimeoutError' || name === 'AbortError') {
+    return new ServiceUnavailableException('K-Tech took too long to respond. The request may still have completed; check My service orders before starting another verification.');
+  }
+  return new ServiceUnavailableException('Could not reach K-Tech. The request may still have completed; check My service orders before starting another verification.');
+}
+
 export class KtechApiError extends Error {
   constructor(public readonly status: number) { super('K-Tech returned HTTP ' + status + '.'); }
 }
@@ -61,17 +77,19 @@ export class KtechService {
 
   private async request(path: string, body?: JsonObject, orderId?: string): Promise<unknown> {
     if (!this.configured) throw new ServiceUnavailableException('K-Tech is not configured.');
-    const response = await fetch('https://k-tech.com.ng/api/v1' + path, {
-      method: body ? 'POST' : 'GET',
-      headers: {
-        'X-API-Key': process.env.KTECH_API_KEY!.trim(),
-        ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': 'kindness-' + orderId } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) throw new KtechApiError(response.status);
-    return response.json();
+    try {
+      const response = await fetch('https://k-tech.com.ng/api/v1' + path, {
+        method: body ? 'POST' : 'GET',
+        headers: {
+          'X-API-Key': process.env.KTECH_API_KEY!.trim(),
+          ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': 'kindness-' + orderId } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(requestTimeoutMs()),
+      });
+      if (!response.ok) throw new KtechApiError(response.status);
+      return await response.json();
+    } catch (error) { throw providerTimeoutError(error); }
   }
 
   async plans(network: Network): Promise<DataPlan[]> {
@@ -150,16 +168,18 @@ export class KtechService {
   jambRequest(reference: string) { return this.request('/identity/requests/' + encodeURIComponent(reference)); }
   async verificationSlip(reference: string) {
     if (!this.configured) throw new ServiceUnavailableException('K-Tech is not configured.');
-    const response = await fetch('https://k-tech.com.ng/api/v1/verification/slip/' + encodeURIComponent(reference), {
-      headers: { 'X-API-Key': process.env.KTECH_API_KEY!.trim() }, signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) throw new KtechApiError(response.status);
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > 25 * 1024 * 1024) throw new ServiceUnavailableException('K-Tech returned a slip that is too large to download.');
-    if (bytes.subarray(0, 5).toString('ascii') === '%PDF-') {
-      return { status: true, data: { pdf_base64: bytes.toString('base64'), content_type: response.headers.get('content-type') || 'application/pdf' } };
-    }
-    try { return JSON.parse(bytes.toString('utf8')) as unknown; }
-    catch { throw new ServiceUnavailableException('K-Tech returned an unrecognised verification slip response.'); }
+    try {
+      const response = await fetch('https://k-tech.com.ng/api/v1/verification/slip/' + encodeURIComponent(reference), {
+        headers: { 'X-API-Key': process.env.KTECH_API_KEY!.trim() }, signal: AbortSignal.timeout(requestTimeoutMs()),
+      });
+      if (!response.ok) throw new KtechApiError(response.status);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > 25 * 1024 * 1024) throw new ServiceUnavailableException('K-Tech returned a slip that is too large to download.');
+      if (bytes.subarray(0, 5).toString('ascii') === '%PDF-') {
+        return { status: true, data: { pdf_base64: bytes.toString('base64'), content_type: response.headers.get('content-type') || 'application/pdf' } };
+      }
+      try { return JSON.parse(bytes.toString('utf8')) as unknown; }
+      catch { throw new ServiceUnavailableException('K-Tech returned an unrecognised verification slip response.'); }
+    } catch (error) { throw providerTimeoutError(error); }
   }
 }

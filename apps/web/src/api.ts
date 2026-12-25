@@ -49,6 +49,14 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     }
     if (data === null) throw new ApiError(response.status, 'The API did not return a JSON response. Check the API connection.');
     return data as T;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      const method = (options.method || 'GET').toUpperCase();
+      throw new ApiError(0, method === 'GET'
+        ? 'The request took too long. Please try again.'
+        : 'No confirmation arrived in time. Your request may still be processing; check My service orders before sending it again.');
+    }
+    throw error;
   } finally { window.clearTimeout(timeout); }
 }
 const AUTH_KEY = 'kindness-auth-v1';
@@ -66,16 +74,25 @@ export function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 /** Fetches a protected file with the user's token and hands it to the browser as a download. */
-export async function downloadFile(path: string, token: string, fallbackName: string) {
-  const response = await fetch(API_BASE + path, { headers: { Authorization: 'Bearer ' + token } });
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new ApiError(response.status, data?.message || 'The file could not be downloaded.');
-  }
-  const encoded = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get('Content-Disposition') || '')?.[1];
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement('a');
-  link.href = url; link.download = encoded ? decodeURIComponent(encoded) : fallbackName;
-  document.body.appendChild(link); link.click(); link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+export async function downloadFile(path: string, token: string, fallbackName: string, timeoutMs = 210_000) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(API_BASE + path, { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new ApiError(response.status, data?.message || 'The file could not be downloaded.');
+    }
+    const encoded = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get('Content-Disposition') || '')?.[1];
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url; link.download = encoded ? decodeURIComponent(encoded) : fallbackName;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError(0, 'The slip is taking longer than expected to prepare. Your verification is saved; check My service orders and try the download again.');
+    }
+    throw error;
+  } finally { window.clearTimeout(timeout); }
 }
