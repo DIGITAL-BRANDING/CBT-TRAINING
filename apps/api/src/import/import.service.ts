@@ -29,6 +29,35 @@ const MAX_ROWS = 5000;
 const CHUNK = 100;
 const ERROR_LIMIT = 200;
 
+function normalizeSubjectName(value: string) {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+const SUBJECT_ALIASES: Record<string, string> = {
+  'english': 'ENG', 'english language': 'ENG', 'use of english': 'ENG', 'use of english language': 'ENG',
+  'math': 'MTH', 'mathematics': 'MTH', 'general mathematics': 'MTH',
+  'agriculture': 'AGR', 'agricultural science': 'AGR',
+  'financial accounting': 'ACC', 'principle of account': 'ACC', 'principle of accounts': 'ACC',
+  'principles of account': 'ACC', 'principles of accounts': 'ACC', 'accounting': 'ACC',
+  'christian religious knowledge': 'CRS', 'christian religious studies': 'CRS', 'crk': 'CRS',
+  'islamic religious knowledge': 'IRS', 'islamic religious studies': 'IRS',
+  'home economics': 'HOM', 'home management': 'HOM',
+  'physical education': 'PHE', 'physical health education': 'PHE', 'physical and health education': 'PHE',
+  'fine art': 'VAS', 'art fine art': 'VAS', 'visual art': 'VAS', 'visual arts': 'VAS', 'art': 'VAS',
+  'literature in english': 'LIT', 'literature in english language': 'LIT',
+  'nigerian history': 'HIS', 'hausa language': 'HAU', 'igbo language': 'IGB', 'yoruba language': 'YOR',
+  'civic education': 'CIV', 'civic': 'CIV',
+  'commerce': 'COM', 'music': 'MUS', 'computer studies': 'CMP', 'computer science': 'CMP',
+};
+
+function findSubject(subjects: Array<{ id: string; code: string; name: string }>, subjectName: string) {
+  const normalized = normalizeSubjectName(subjectName);
+  const aliasCode = SUBJECT_ALIASES[normalized];
+  return subjects.find(subject => normalizeSubjectName(subject.code) === normalized || normalizeSubjectName(subject.name) === normalized)
+    || (aliasCode ? subjects.find(subject => subject.code.toUpperCase() === aliasCode) : undefined);
+}
+
 @Injectable()
 export class ImportService {
   constructor(private prisma: PrismaService) {}
@@ -58,14 +87,13 @@ export class ImportService {
         errors.push({ row: rowNumber, messages: [`Unknown exam_body "${q.examBody}"`] });
         continue;
       }
-      // Subjects are matched, never auto-created, so a typo cannot pollute the catalogue.
-      const key = q.subject.toLowerCase();
-      // JAMB providers commonly call the English subject "Use of English";
-      // the local catalogue uses the standard ENG / English Language names.
-      const subjectKeys = key === 'use of english' ? [key, 'eng', 'english language'] : [key];
-      const subject = body.subjects.find((s) => subjectKeys.includes(s.code.toLowerCase()) || subjectKeys.includes(s.name.toLowerCase()));
+      // Match the subject code, canonical name, or a known spelling used by exam files.
+      const subject = findSubject(body.subjects, q.subject);
       if (!subject) {
-        errors.push({ row: rowNumber, messages: [`Unknown subject "${q.subject}" for ${q.examBody}`] });
+        const otherBodies = bodies.filter(other => other.code !== q.examBody && findSubject(other.subjects, q.subject)).map(other => other.code);
+        errors.push({ row: rowNumber, messages: [otherBodies.length
+          ? `Subject "${q.subject}" is not configured for ${q.examBody}; it exists for ${otherBodies.join(', ')}. Check the exam_body value in this row.`
+          : `Unknown subject "${q.subject}" for ${q.examBody}. Use the subject code/name listed for this exam board.`] });
         continue;
       }
       const fp = fingerprint(q.examBody, subject.code, q.year, q.stem);

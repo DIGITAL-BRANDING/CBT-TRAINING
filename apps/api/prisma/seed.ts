@@ -14,7 +14,14 @@ const SUBJECTS: [string, string][] = [
   ['ENG', 'English Language'], ['MTH', 'Mathematics'], ['PHY', 'Physics'], ['CHM', 'Chemistry'],
   ['BIO', 'Biology'], ['ECO', 'Economics'], ['GOV', 'Government'], ['LIT', 'Literature in English'],
   ['GEO', 'Geography'], ['AGR', 'Agricultural Science'], ['COM', 'Commerce'], ['ACC', 'Financial Accounting'],
+  ['ARA', 'Arabic'], ['CRS', 'Christian Religious Studies'], ['FRE', 'French'], ['HAU', 'Hausa'],
+  ['HIS', 'Nigerian History'], ['HOM', 'Home Management'], ['IGB', 'Igbo'], ['IRS', 'Islamic Studies'],
+  ['MUS', 'Music'], ['PHE', 'Physical Education'], ['CMP', 'Computer Studies'], ['VAS', 'Visual Arts'], ['YOR', 'Yoruba'],
 ];
+const JAMB_SUBJECT_NAMES: Record<string, string> = {
+  ENG: 'Use of English', AGR: 'Agriculture', ACC: 'Principles of Accounts', HIS: 'History',
+  HOM: 'Home Economics', PHE: 'Physical and Health Education', VAS: 'Art (Fine Art)',
+};
 const PERMISSIONS: Array<[string, string]> = [
   ['admin.access', 'Access staff administration tools'], ['users.manage', 'View and manage user and staff accounts'],
   ['questions.import', 'Import question files'], ['questions.publish', 'Publish or archive questions'],
@@ -49,7 +56,8 @@ async function main() {
 
   for (const [code, name] of [['JAMB', 'Joint Admissions and Matriculation Board'], ['WAEC', 'West African Examinations Council'], ['NECO', 'National Examinations Council']]) {
     const body = await prisma.examBody.upsert({ where: { code }, update: { name }, create: { code, name } });
-    for (const [sc, sn] of SUBJECTS) {
+    for (const [sc, canonicalName] of SUBJECTS) {
+      const sn = code === 'JAMB' ? JAMB_SUBJECT_NAMES[sc] || canonicalName : canonicalName;
       await prisma.subject.upsert({
         where: { examBodyId_code: { examBodyId: body.id, code: sc } },
         update: { name: sn },
