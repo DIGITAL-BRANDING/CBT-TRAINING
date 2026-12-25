@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, messageOf } from './api';
+import { api, downloadFile, messageOf } from './api';
 import type { AuthState } from './types';
 import { Icon } from './visuals';
 import './service-directory.css';
@@ -11,7 +11,30 @@ type IdentityServiceCode =
   | 'BVN_SLIP_PREMIUM' | 'BVN_SLIP_STANDARD';
 type Service = { code: IdentityServiceCode; label: string; priceNaira: number };
 type Order = { id: string; status: string; details: Record<string, string | number | null> };
+type VerificationOrder = Order & { kind?: string; createdAt?: string; providerReference?: string | null; providerData?: unknown; hasVerificationSlip?: boolean };
 type IdentityKind = 'nin' | 'bvn';
+
+export function verificationFields(value: unknown) {
+  const rows: Array<{ label: string; value: string }> = [];
+  const skip = /^(status|success|message|respcode|responsecode|respmsg|responsemessage|reference|providerreference|requestreference|requestid|pdf|pdfbase64|contenttype|token|secret|password)$/;
+  const wrappers = new Set(['data', 'result', 'details', 'verification', 'userdata', 'user_data', 'identity']);
+  function visit(current: unknown, path: string[] = [], depth = 0) {
+    if (depth > 6 || rows.length >= 20 || !current || typeof current !== 'object') return;
+    if (Array.isArray(current)) { current.forEach((item, index) => visit(item, [...path, `Item ${index + 1}`], depth + 1)); return; }
+    for (const [key, child] of Object.entries(current as Record<string, unknown>)) {
+      const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (skip.test(normalized) || /photo|image|selfie|fingerprint|base64|binary|signature|encrypted/.test(normalized)) continue;
+      const label = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const next = wrappers.has(normalized) ? path : [...path, label.replace(/\b[a-z]/g, char => char.toUpperCase()).replace(/\b(Bvn|Nin|Ngn|Dob|Lga)\b/g, word => word.toUpperCase())];
+      if (typeof child === 'string' && child.trim()) rows.push({ label: next.join(' · ') || label, value: child.trim() });
+      else if (typeof child === 'number' || typeof child === 'boolean') rows.push({ label: next.join(' · ') || label, value: String(child) });
+      else if (child && typeof child === 'object') visit(child, next, depth + 1);
+      if (rows.length >= 20) break;
+    }
+  }
+  visit(value);
+  return rows;
+}
 
 function inputKind(code: IdentityServiceCode) {
   if (code.startsWith('BVN_')) return 'bvn';
@@ -34,6 +57,8 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [latestOrder, setLatestOrder] = useState<VerificationOrder | null>(null);
+  const [orderBusy, setOrderBusy] = useState(false);
   useEffect(() => {
     let live = true;
     api<{ configured: boolean; services: Service[] }>('/student-services/identity-services')
@@ -47,6 +72,20 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
       .catch(e => { if (live) setError(messageOf(e)); });
     return () => { live = false; };
   }, [type]);
+  useEffect(() => {
+    if (!auth || !type) { setLatestOrder(null); return; }
+    let live = true;
+    api<VerificationOrder[]>('/student-services/orders', { token: auth.token })
+      .then(orders => {
+        if (!live) return;
+        const latest = orders.find(order => order.kind === 'IDENTITY' && (type === 'bvn'
+          ? String(order.details.identityService || '').startsWith('BVN_')
+          : !String(order.details.identityService || '').startsWith('BVN_')));
+        setLatestOrder(latest || null);
+      })
+      .catch(() => { if (live) setLatestOrder(null); });
+    return () => { live = false; };
+  }, [auth?.token, type]);
   const scopedServices = useMemo(() => type === 'bvn' ? services.filter(item => item.code.startsWith('BVN_'))
     : type === 'nin' ? services.filter(item => !item.code.startsWith('BVN_')) : services, [services, type]);
   const selected = useMemo(() => scopedServices.find(item => item.code === serviceCode), [scopedServices, serviceCode]);
@@ -60,13 +99,35 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
       ...(kind === 'nin' ? { nin } : {}), ...(kind === 'phone' ? { identityPhone: phone } : {}), ...(kind === 'bvn' ? { bvn } : {}),
       ...(kind === 'demographic' ? { firstName, lastName, dob, ...(gender ? { gender } : {}) } : {}) };
     try {
-      const order = await api<Order>('/student-services/orders', { token: auth.token, method: 'POST', body });
+      const order = await api<VerificationOrder>('/student-services/orders', { token: auth.token, method: 'POST', body });
       const name = type === 'bvn' ? 'BVN' : 'NIN';
-      setMessage(order.status === 'COMPLETED' ? name + ' verification completed. Open My service orders to view the result and download the slip.' : 'Request sent to K-Tech. Open My service orders to check its status and download the slip when complete.');
+      setLatestOrder(order);
+      setMessage(order.status === 'COMPLETED' ? name + ' verification completed. Your printable slip is ready below.' : 'Request sent to K-Tech. Refresh the status here to get your slip when verification completes.');
       setNin(''); setPhone(''); setBvn(''); setFirstName(''); setLastName(''); setDob(''); setGender('');
       window.dispatchEvent(new Event('kindness-service-orders'));
     } catch (e) { setError(messageOf(e)); }
     finally { setBusy(false); }
+  }
+
+  async function refreshLatestOrder() {
+    if (!auth || !latestOrder) return;
+    setOrderBusy(true); setError('');
+    try {
+      const retry = latestOrder.status === 'REVIEW' && !latestOrder.providerReference;
+      const next = await api<VerificationOrder>('/student-services/orders/' + latestOrder.id + (retry ? '/retry' : '/refresh'), { token: auth.token, method: 'POST' });
+      setLatestOrder(next);
+      setMessage(next.status === 'COMPLETED' ? 'Verification completed. Your printable slip is ready below.' : 'The request is still processing. You can refresh this status again shortly.');
+      window.dispatchEvent(new Event('kindness-service-orders'));
+    } catch (e) { setError(messageOf(e)); }
+    finally { setOrderBusy(false); }
+  }
+
+  async function downloadLatestSlip() {
+    if (!auth || !latestOrder) return;
+    setOrderBusy(true); setError('');
+    try { await downloadFile('/student-services/orders/' + latestOrder.id + '/verification-slip', auth.token, (type || 'nin') + '-verification-slip.pdf'); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setOrderBusy(false); }
   }
 
   if (!type) return <div className="content-page directory-page identity-page">
@@ -104,6 +165,14 @@ export function IdentityServicesPage({ auth, onAuth, type }: { auth: AuthState |
       <button className="button primary" disabled={busy || !selected}>{busy ? 'Sending to K-Tech…' : auth ? 'Verify · ₦' + (selected?.priceNaira.toLocaleString() || '0') : 'Sign in to verify'} <Icon name="arrow" size={16}/></button>
       <small>The service price is deducted from your Kindness One wallet. A rejected provider request is refunded automatically.</small>
     </form>}
+    {latestOrder && <section className="panel identity-order-result" aria-live="polite">
+      <div className="identity-order-heading"><div><span className="eyebrow">{name} VERIFICATION</span><h2>{latestOrder.status === 'COMPLETED' ? 'Your verification slip is ready' : 'Verification request status'}</h2><p>Request {latestOrder.id.slice(0, 8)} · {latestOrder.status.replaceAll('_', ' ')}</p></div>
+        <span className={'identity-order-state ' + (latestOrder.status === 'COMPLETED' ? 'complete' : '')}>{latestOrder.status.replaceAll('_', ' ')}</span></div>
+      {latestOrder.status === 'COMPLETED' ? <>
+        {verificationFields(latestOrder.providerData).length > 0 && <dl className="identity-result-fields">{verificationFields(latestOrder.providerData).map((field, index) => <div key={field.label + index}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
+        <div className="identity-result-actions"><button className="button primary" type="button" disabled={orderBusy} onClick={() => { void downloadLatestSlip(); }}>{orderBusy ? 'Preparing PDF…' : 'Download printable PDF'} <Icon name="arrow" size={16}/></button><a className="button secondary" href="#/orders">View service order</a></div>
+      </> : <div className="identity-result-actions"><p>K-Tech has not completed this request yet. Check status here; the slip will appear on this page.</p><button className="button secondary" type="button" disabled={orderBusy} onClick={() => { void refreshLatestOrder(); }}>{orderBusy ? 'Checking…' : 'Refresh verification status'} <Icon name="refresh" size={16}/></button></div>}
+    </section>}
     {error && !scopedServices.length && <p className="error" role="alert">{error}</p>}
     <a className="text-button identity-orders-link" href="#/orders">View My service orders <Icon name="arrow" size={16}/></a>
   </div>;

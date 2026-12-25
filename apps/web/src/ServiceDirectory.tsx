@@ -5,11 +5,12 @@ import { BoardLogo } from './BoardArtwork';
 import { usePortalContent } from './PortalProvider';
 import { tokenBoards, tokenPath } from './result-services';
 import { Icon } from './visuals';
+import { verificationFields } from './IdentityServices';
 import './service-directory.css';
 
 type Network = 'MTN' | 'GLO' | 'AIRTEL' | '9MOBILE';
 type Plan = { id: string; name: string; price: number | null };
-type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN' | 'IDENTITY'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; providerData?: { data?: unknown } | null; hasVerificationSlip?: boolean };
+type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN' | 'IDENTITY'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; providerData?: unknown };
 type ResultPinPrice = { examType: string; label: string; unitPrice: number; inStock: number; isActive: boolean };
 const networks: Network[] = ['MTN', 'GLO', 'AIRTEL', '9MOBILE'];
 const jambOptions = [
@@ -217,19 +218,18 @@ export function ServiceOrdersPage({ auth, onAuth }: { auth: AuthState | null; on
         <div className="order-status"><strong>{order.status.replaceAll('_', ' ')}</strong>{order.status === 'REVIEW' && !order.providerReference
           ? <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/retry', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Retry request</button>
           : ['PENDING', 'REVIEW'].includes(order.status) && <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/refresh', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Refresh status</button>}</div>
-        {order.kind === 'PIN' && order.providerData && <details className="pin-receipt"><summary>View purchased PIN details</summary><pre>{JSON.stringify(order.providerData.data ?? order.providerData, null, 2)}</pre></details>}
-        {order.kind === 'IDENTITY' && <IdentityReceipt orderId={order.id} service={String(order.details.identityService || '')} status={order.status} data={order.providerData} hasSlip={order.hasVerificationSlip} providerReference={order.providerReference} auth={auth}/>}
+        {order.kind === 'PIN' && !!order.providerData && <details className="pin-receipt"><summary>View purchased PIN details</summary><pre>{JSON.stringify(typeof order.providerData === 'object' && !Array.isArray(order.providerData) && 'data' in order.providerData ? (order.providerData as { data?: unknown }).data ?? order.providerData : order.providerData, null, 2)}</pre></details>}
+        {order.kind === 'IDENTITY' && <IdentityReceipt orderId={order.id} service={String(order.details.identityService || '')} status={order.status} data={order.providerData} auth={auth}/>}
       </article>)}</div>}
     <button className="button secondary" disabled={loading} onClick={() => { void refresh(); }}>Refresh orders</button>
   </div>;
 }
 
-function IdentityReceipt({ orderId, service, status, data, hasSlip, providerReference, auth }: { orderId: string; service: string; status: string; data?: Order['providerData']; hasSlip?: boolean; providerReference?: string | null; auth: AuthState }) {
+function IdentityReceipt({ orderId, service, status, data, auth }: { orderId: string; service: string; status: string; data?: Order['providerData']; auth: AuthState }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const label = service.startsWith('BVN_') ? 'BVN' : 'NIN';
-  const provider = data && typeof data === 'object' ? data as Record<string, unknown> : null;
-  const result = provider?.data && typeof provider.data === 'object' ? provider.data : provider;
+  const fields = verificationFields(data);
   async function download() {
     setBusy(true); setError('');
     try { await downloadFile('/student-services/orders/' + orderId + '/verification-slip', auth.token, label.toLowerCase() + '-verification-slip.pdf'); }
@@ -237,10 +237,9 @@ function IdentityReceipt({ orderId, service, status, data, hasSlip, providerRefe
     finally { setBusy(false); }
   }
   return <details className="pin-receipt identity-receipt"><summary>Verification result and slip</summary>
-    {status === 'COMPLETED' && (hasSlip || providerReference) ? <button className="button secondary" type="button" disabled={busy} onClick={() => { void download(); }}>{busy ? 'Preparing slip…' : 'Download ' + label + ' verification slip'} <Icon name="arrow" size={15}/></button>
-      : status === 'COMPLETED' ? <p className="identity-slip-pending">K-Tech completed this verification but did not return a downloadable slip or reference with the response.</p>
+    {status === 'COMPLETED' ? <button className="button secondary" type="button" disabled={busy} onClick={() => { void download(); }}>{busy ? 'Preparing slip…' : 'Download ' + label + ' verification slip'} <Icon name="arrow" size={15}/></button>
       : <p className="identity-slip-pending">The downloadable slip appears here after K-Tech completes the verification. Refresh the order status above to check again.</p>}
     {error && <p className="error" role="alert">{error}</p>}
-    {result && <pre>{JSON.stringify(result, null, 2)}</pre>}
+    {fields.length > 0 && <dl className="identity-result-fields">{fields.map((field, index) => <div key={field.label + index}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
   </details>;
 }

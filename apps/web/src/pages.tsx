@@ -148,12 +148,16 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   const [year, setYear] = useState<number | ''>('');
   const [yearOptions, setYearOptions] = useState<number[]>(fallbackQuestionYears);
   const [mode, setMode] = useState<Mode>('PRACTICE');
-  const [count, setCount] = useState(5);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [minutes, setMinutes] = useState(10);
+  const [shuffleQuestions, setShuffleQuestions] = useState(true);
+  const [shuffleOptions, setShuffleOptions] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    setSubjects(initialSubjects()); setArea(preset?.area ?? readStudyArea(selectedExam)); setYear(''); setError('');
+    const nextSubjects = initialSubjects();
+    setSubjects(nextSubjects); setCounts(Object.fromEntries(nextSubjects.map(code => [code, code === 'ENG' ? 60 : 40])));
+    setArea(preset?.area ?? readStudyArea(selectedExam)); setYear(''); setError('');
     if (preset?.area && hasStudyAreas(selectedExam)) rememberStudyArea(selectedExam, preset.area);
   }, [selectedExam, preset]);
   useEffect(() => {
@@ -172,8 +176,17 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   }
   function toggle(code: string) {
     if (selectedExam === 'JAMB' && code === 'ENG') return;
-    setSubjects(old => old.includes(code) ? old.filter(s => s !== code) : old.length < (selectedExam === 'JAMB' ? 4 : 9) ? [...old, code] : old);
+    if (subjects.includes(code)) {
+      setSubjects(subjects.filter(s => s !== code));
+      setCounts(current => { const next = { ...current }; delete next[code]; return next; });
+      return;
+    }
+    if (subjects.length >= (selectedExam === 'JAMB' ? 4 : 9)) return;
+    setSubjects([...subjects, code]);
+    setCounts(current => ({ ...current, [code]: code === 'ENG' ? 60 : 40 }));
   }
+  const questionLimit = (code: string) => code === 'ENG' ? 60 : 40;
+  const questionChoices = (code: string) => code === 'ENG' ? [10, 20, 30, 40, 50, 60] : [10, 20, 30, 40];
   const valid = !!body && subjects.every(code => visible.some(s => s.code === code && s.questionCount !== 0)) &&
     (selectedExam === 'JAMB' ? subjects.length === 4 && subjects.includes('ENG') : subjects.length >= 1 && subjects.length <= 9) &&
     (mode !== 'PRACTICE' || year !== '');
@@ -183,7 +196,10 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
     setBusy(true); setError('');
     try {
       const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: {
-        exam: selectedExam, subjects, mode, ...(mode === 'PRACTICE' ? { perSubject: count, durationMinutes: minutes, year } : {})
+        exam: selectedExam, subjects, mode, shuffleQuestions, shuffleOptions, ...(mode === 'PRACTICE' ? {
+          questionCounts: Object.fromEntries(subjects.map(code => [code, counts[code] ?? questionLimit(code)])),
+          durationMinutes: minutes, year,
+        } : {})
       } });
       await saveSession(auth.user.id, session);
       navigate('session/' + session.sessionId);
@@ -204,9 +220,9 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
             if (!group.length) return null;
             return <div key={String(general)}>
               {hasStudyAreas(selectedExam) && !general && <h3 className="subject-group-title">{area === 'ALL' ? 'Other available subjects' : 'Study area subjects'}</h3>}
-              <div className="subject-chips">{group.map(s => <button key={s.id} type="button" aria-pressed={subjects.includes(s.code)} className={'subject-chip ' + (subjects.includes(s.code) ? 'chosen' : '')}
+              <div className="subject-chips cbt-subject-picker">{group.map(s => <button key={s.id} type="button" aria-pressed={subjects.includes(s.code)} className={'subject-chip ' + (subjects.includes(s.code) ? 'chosen' : '')}
                 onClick={() => toggle(s.code)} disabled={(selectedExam === 'JAMB' && s.code === 'ENG') || (!subjects.includes(s.code) && (s.questionCount === 0 || subjects.length >= (selectedExam === 'JAMB' ? 4 : 9)))}>
-                {subjects.includes(s.code) && <Icon name="check" size={15}/>} {s.name}{selectedExam === 'JAMB' && s.code === 'ENG' ? ' · Required' : ''}{s.questionCount === 0 ? ' · No questions yet' : s.questionCount !== undefined ? ' · ' + s.questionCount + (s.questionCount === 1 ? ' question' : ' questions') : ''}
+                <span className="cbt-subject-check" aria-hidden="true">{subjects.includes(s.code) && <Icon name="check" size={13}/>}</span><span>{s.name}{selectedExam === 'JAMB' && s.code === 'ENG' ? ' · Required' : ''}</span><small>{s.questionCount === 0 ? 'No questions yet' : s.questionCount !== undefined ? s.questionCount + (s.questionCount === 1 ? ' question' : ' questions') : 'Available'}</small>
               </button>)}</div>
             </div>;
           })}
@@ -214,13 +230,26 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
         </>}
       </>}
     </section>
-    <section className="panel setup-panel"><div className="step-heading"><span>3</span><div><h2>Session settings</h2><p>Pick a learning mode.</p></div></div>
+    <section className="panel setup-panel cbt-session-settings"><div className="step-heading"><span>3</span><div><h2>Session settings</h2><p>Pick your question count, learning mode and time limit.</p></div></div>
       <div className="mode-grid">{(['PRACTICE', 'EXAM'] as Mode[]).map(m => <button key={m} className={'mode-card ' + (mode === m ? 'chosen' : '')} onClick={() => setMode(m)}>
         <Icon name={m === 'PRACTICE' ? 'book' : 'clipboard'}/><span><strong>{m === 'PRACTICE' ? 'Practice mode' : 'Exam mode'}</strong><small>{m === 'PRACTICE' ? 'See feedback as you answer.' : 'Review answers after submitting.'}</small></span>
       </button>)}</div>
-      {mode === 'PRACTICE' && <div className="field-row"><label>Question year<select value={year} onChange={e => setYear(e.target.value ? Number(e.target.value) : '')}><option value="">Choose a year</option>{yearOptions.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
-        <label>Questions per subject<select value={count} onChange={e => setCount(Number(e.target.value))}>{[5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>
-        <label>Time limit<select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[10, 20, 30, 60].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label></div>}
+      {mode === 'PRACTICE' && <>
+        <div className="field-row cbt-common-settings"><label>Question year<select value={year} onChange={e => setYear(e.target.value ? Number(e.target.value) : '')}><option value="">Choose a year</option>{yearOptions.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
+          <label>Time limit<select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[10, 20, 30, 45, 60, 90, 120].map(n => <option key={n} value={n}>{n < 60 ? `${n} minutes` : n === 60 ? '1 hour' : n === 90 ? '1 hour 30 minutes' : '2 hours'}</option>)}</select></label></div>
+        {subjects.length > 0 && <div className="cbt-subject-counts"><div className="cbt-settings-caption"><strong>Questions for each subject</strong><span>English supports up to 60; other subjects up to 40.</span></div>
+          {subjects.map(code => {
+            const subject = body?.subjects.find(item => item.code === code);
+            const limit = questionLimit(code);
+            return <label className="cbt-subject-count-row" key={code}><span><strong>{subject?.name ?? code}</strong><small>{subject?.questionCount ?? 0} questions currently available · up to {limit} per session</small></span>
+              <select aria-label={`Questions for ${subject?.name ?? code}`} value={Math.min(counts[code] ?? limit, limit)} onChange={e => setCounts(current => ({ ...current, [code]: Number(e.target.value) }))}>
+                {questionChoices(code).map(n => <option key={n} value={n}>{n} questions</option>)}
+              </select>
+            </label>;
+          })}</div>}
+        <div className="cbt-shuffle-settings"><label><input type="checkbox" checked={shuffleQuestions} onChange={e => setShuffleQuestions(e.target.checked)}/> Shuffle questions</label><label><input type="checkbox" checked={shuffleOptions} onChange={e => setShuffleOptions(e.target.checked)}/> Shuffle options</label></div>
+        <details className="cbt-instructions"><summary>Read CBT instructions</summary><ul><li>Choose one answer for each question. Your answers save as you work.</li><li>Use the question numbers to jump between questions, and flag items to revisit.</li><li>Submit when you are ready; the timer ends the session automatically.</li></ul></details>
+      </>}
       {mode === 'EXAM' && <p className="notice">Exam mode uses the board’s configured question counts and duration. Available questions may be fewer.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="setup-footer"><span>Questions depend on the available question bank.</span><button className="button primary" disabled={!valid || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div>

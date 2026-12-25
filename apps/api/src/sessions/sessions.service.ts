@@ -42,18 +42,27 @@ export class SessionsService {
       return s;
     });
 
-    // Random sample of PUBLISHED questions per subject (fine up to tens of thousands of rows per subject).
+    // Sample PUBLISHED questions per subject (fine up to tens of thousands of rows per subject).
     const picked: { subject: (typeof subjects)[number]; ids: string[] }[] = [];
     for (const subject of subjects) {
-      const want = dto.mode === SessionMode.PRACTICE && dto.perSubject
-        ? dto.perSubject
-        : rule.perSubject?.[subject.code] ?? dto.perSubject ?? rule.defaultPerSubject;
+      const requestedPracticeCount = dto.mode === SessionMode.PRACTICE
+        ? dto.questionCounts?.[subject.code] ?? dto.perSubject
+        : undefined;
+      const want = requestedPracticeCount ?? rule.perSubject?.[subject.code] ?? dto.perSubject ?? rule.defaultPerSubject;
+      const maxPracticeCount = subject.code === 'ENG' ? 60 : 40;
+      if (!Number.isInteger(want) || want < 1 || want > 100 ||
+          (requestedPracticeCount !== undefined && want > maxPracticeCount)) {
+        const maximum = requestedPracticeCount !== undefined ? maxPracticeCount : 100;
+        throw new BadRequestException(`Question count for ${subject.name} must be between 1 and ${maximum}`);
+      }
       const pool = await this.prisma.question.findMany({
         where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED, ...(dto.year ? { year: dto.year } : {}) },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: { id: true },
       });
       if (!pool.length) throw new UnprocessableEntityException(`No published questions yet for ${subject.name}`);
-      picked.push({ subject, ids: shuffle(pool.map((p) => p.id)).slice(0, want) });
+      const poolIds = pool.map((p) => p.id);
+      picked.push({ subject, ids: (dto.shuffleQuestions === false ? poolIds : shuffle(poolIds)).slice(0, want) });
     }
 
     const durationSec = dto.durationMinutes ? dto.durationMinutes * 60 : rule.durationSec;
@@ -65,7 +74,10 @@ export class SessionsService {
       where: { id: { in: rows.map((r) => r.questionId) } },
       select: { id: true, stem: true, imageUrl: true, explanation: true, source: true, options: { orderBy: { label: 'asc' }, select: { label: true, text: true, isCorrect: true } } },
     });
-    const byId = new Map(questions.map((q) => [q.id, q]));
+    const byId = new Map(questions.map((q) => [q.id, {
+      ...q,
+      options: dto.shuffleOptions ? shuffle(q.options) : q.options,
+    }]));
     const session = await this.prisma.examSession.create({
       data: {
         userId, examBodyId: body.id, mode: dto.mode, durationSec, totalQuestions: rows.length,

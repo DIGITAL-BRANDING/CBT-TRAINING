@@ -2,7 +2,7 @@ import { SessionMode } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsOptional,
-  IsString, IsUUID, Matches, Max, Min, ValidateNested,
+  IsObject, IsString, IsUUID, Matches, Max, Min, ValidateNested,
 } from 'class-validator';
 
 export class StartSessionDto {
@@ -21,8 +21,17 @@ export class StartSessionDto {
   /** Questions per subject (the exam's fixed counts, such as JAMB English = 60, still apply). */
   @IsOptional() @IsInt() @Min(1) @Max(100) perSubject?: number;
 
+  /** Optional practice question count per subject, e.g. { ENG: 60, MTH: 40 }. */
+  @IsOptional() @IsObject() questionCounts?: Record<string, number>;
+
   /** Override the exam's default duration (handy for short practice sessions). */
   @IsOptional() @IsInt() @Min(1) @Max(240) durationMinutes?: number;
+
+  /** Randomize the sampled question order (enabled by default). */
+  @IsOptional() @IsBoolean() shuffleQuestions?: boolean;
+
+  /** Randomize A-E option display order while keeping each option's label and answer key intact. */
+  @IsOptional() @IsBoolean() shuffleOptions?: boolean;
 }
 
 export class AnswerItemDto {

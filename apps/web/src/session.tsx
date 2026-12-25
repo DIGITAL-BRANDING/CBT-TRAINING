@@ -106,7 +106,8 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
   const currentSubject = saved.session.subjects.find(subject => subject.code === q.subject);
   const currentSubjectAnswered = currentSubject?.questions.filter(question => !!saved.answers[question.id]?.optionLabel).length || 0;
   return <div className="content-page session-page">
-    <div className="session-heading"><div className="page-title"><span className="eyebrow">{saved.session.exam} · {saved.session.mode === 'PRACTICE' ? 'PRACTICE MODE' : 'EXAM MODE'}</span><h1>CBT Practice</h1><p>{answered} of {questions.length} questions answered · {flagged} flagged</p></div>
+    <div className="cbt-exam-status"><div className="cbt-exam-candidate"><span>{auth.user.name.slice(0, 1).toUpperCase()}</span><div><strong>{auth.user.name}</strong><small>{saved.session.exam} · {saved.session.mode === 'PRACTICE' ? 'Practice' : 'Exam'}</small></div></div>
+      <button className="cbt-submit-top" disabled={saved.pendingSubmit} onClick={() => setConfirm(true)}><Icon name="check" size={17}/> Submit</button>
       <div className={'timer ' + (seconds < 60 ? 'urgent' : '')}><Icon name="clock"/>{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</div></div>
     <div className="progress-track"><span style={{ width: (answered / questions.length * 100) + '%' }}/></div>
     {error && <p className="error" role="alert">{error}</p>}
@@ -118,11 +119,11 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
       const subjectAnswered = subject.questions.filter(question => !!saved.answers[question.id]?.optionLabel).length;
       return <button key={subject.code} className={activeSubject ? 'active' : ''} aria-current={activeSubject ? 'page' : undefined} onClick={() => setIndex(firstQuestion)}><span>{subject.name}</span><small>{subjectAnswered}/{subject.questions.length}</small></button>;
     })}</div>
-    <div className="session-layout"><div className="panel question-panel">
+    <div className="panel question-panel cbt-question-panel">
       <div className="question-meta"><span>{currentSubject?.name || q.subject}{q.isStarter ? ' · Starter practice' : ''}</span><span>Question {index + 1} of {questions.length} · {currentSubjectAnswered} answered in this subject</span></div>
       <h2>{q.stem}</h2>
       {q.imageUrl && <img className="question-image" src={q.imageUrl} alt="Question illustration"/>}
-      <div className="options">{q.options.map(o => <button key={o.label} disabled={locked} aria-pressed={answer?.optionLabel === o.label} className={'option ' + (answer?.optionLabel === o.label ? 'chosen' : '')} onClick={() => { void change(q.id, { optionLabel: o.label }); }}><b>{o.label}</b>{o.text}</button>)}</div>
+      <div className="options cbt-answer-list" role="radiogroup" aria-label="Answer options">{q.options.map(o => <button key={o.label} role="radio" aria-checked={answer?.optionLabel === o.label} disabled={locked} className={'option cbt-answer-option ' + (answer?.optionLabel === o.label ? 'chosen' : '')} onClick={() => { void change(q.id, { optionLabel: o.label }); }}><b>{o.label}</b><span className="cbt-answer-radio" aria-hidden="true"/><span className="cbt-answer-copy">{o.text}</span></button>)}</div>
       {feedback && saved.session.mode === 'PRACTICE' && <p className={'feedback ' + (feedback.correct ? 'correct' : 'incorrect')}>{feedback.correct ? 'Correct!' : 'Correct answer: ' + feedback.correctLabel} {feedback.explanation}</p>}
       {saved.session.mode === 'PRACTICE' && answer?.optionLabel && !feedback && <p className="notice">Feedback will appear after sync.</p>}
       <div className="question-controls"><button className={'button secondary ' + (answer?.flagged ? 'flagged' : '')} disabled={locked} onClick={() => { void change(q.id, { flagged: !answer?.flagged }); }}><Icon name="flag" size={17}/>{answer?.flagged ? 'Flagged' : 'Flag'}</button>
@@ -131,14 +132,12 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
       <div className="cbt-keyboard-help"><strong>Keyboard shortcuts</strong><span><kbd>A–E</kbd> or <kbd>1–5</kbd> answer</span><span><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>F</kbd> flag</span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> submit</span></div>
       <div className="question-nav"><button className="button secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous</button>
         <button className="button primary" onClick={() => index < questions.length - 1 ? setIndex(index + 1) : setConfirm(true)}>{index < questions.length - 1 ? 'Next question' : 'Review & submit'} <Icon name="arrow" size={17}/></button></div>
-    </div><aside className="panel navigator"><h2>Question navigator</h2><p>Jump to any question.</p>
+    </div><section className="panel navigator cbt-question-navigator"><div className="cbt-navigator-heading"><div><h2>Attempted {answered} / {questions.length}</h2><p>Choose a question number to jump to it.</p></div><div className="legend"><span><i className="legend-answered"/>Answered</span><span><i className="legend-flag"/>Flagged</span><span><i className="legend-current"/>Current</span></div></div>
       {saved.session.subjects.map(s => <div className="nav-subject" key={s.code}><strong>{s.name}</strong><div className="number-grid">{s.questions.map(x => {
         const n = questions.findIndex(z => z.id === x.id), a = saved.answers[x.id];
         return <button key={x.id} aria-label={'Question ' + (n + 1)} aria-current={n === index ? 'step' : undefined} className={(a?.optionLabel ? 'answered ' : '') + (a?.flagged ? 'marked ' : '') + (n === index ? 'current' : '')} onClick={() => setIndex(n)}>{n + 1}</button>;
       })}</div></div>)}
-      <div className="legend"><span><i className="legend-answered"/>Answered</span><span><i className="legend-flag"/>Flagged</span></div>
-      <button className="button primary full" disabled={saved.pendingSubmit} onClick={() => setConfirm(true)}>Review & submit</button>
-    </aside></div>
+    </section>
     {confirm && <Modal title="Submit this session?" onClose={() => setConfirm(false)}>
       <p className="modal-copy">You have answered {answered} of {questions.length} questions and flagged {flagged}. Once submitted, your answers cannot be changed.</p>
       <div className="modal-actions"><button className="button secondary" onClick={() => setConfirm(false)}>Keep working</button><button className="button primary" disabled={working} onClick={submit}>{working ? 'Submitting…' : 'Submit session'}</button></div>

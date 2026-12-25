@@ -8,6 +8,7 @@ import { WalletService } from '../wallet/wallet.service';
 import { PricingService } from '../pricing/pricing.service';
 import { airtimeCharge, dataCharge, pinCharge } from '../pricing/pricing';
 import { CommerceService } from '../commerce/commerce.service';
+import { createVerificationSlipPdf } from './verification-slip.pdf';
 
 type Details = Record<string, string | number | null>;
 
@@ -223,7 +224,7 @@ export class StudentServicesService {
     if (order.kind === 'IDENTITY' && typeof stored?.encryptedIdentityResult === 'string') {
       const result = revealJson(stored.encryptedIdentityResult);
       providerData = hidePdfData(result) as Prisma.JsonValue;
-      return { ...order, details, providerData, hasVerificationSlip: !!pdfBuffer(result) };
+      return { ...order, details, providerData, hasVerificationSlip: !!result };
     }
     return { ...order, details, providerData };
   }
@@ -332,14 +333,32 @@ export class StudentServicesService {
     let result = typeof stored?.encryptedIdentityResult === 'string' ? revealJson(stored.encryptedIdentityResult) : null;
     let buffer = result ? pdfBuffer(result) : null;
     if (!buffer) {
-      if (!order.providerReference) throw new NotFoundException('K-Tech did not return a verification reference for this order, so its slip cannot be fetched yet.');
-      result = await this.ktech.verificationSlip(order.providerReference);
-      buffer = pdfBuffer(result);
-      if (!buffer) throw new NotFoundException('K-Tech has not returned a downloadable slip for this verification yet. Refresh the order later and try again.');
-      await this.db.serviceOrder.update({ where: { id: order.id }, data: { providerData: { encryptedIdentityResult: protectJson(result) } as Prisma.InputJsonValue } });
+      if (order.providerReference) {
+        try {
+          const slipResult = await this.ktech.verificationSlip(order.providerReference);
+          const providerPdf = pdfBuffer(slipResult);
+          if (providerPdf) buffer = providerPdf;
+          else result = slipResult;
+          await this.db.serviceOrder.update({ where: { id: order.id }, data: { providerData: { encryptedIdentityResult: protectJson(slipResult) } as Prisma.InputJsonValue } });
+        } catch (error) {
+          if (!result) throw error;
+        }
+      }
     }
     const service = String((order.details as Details).identityService || '');
-    const kind = service.startsWith('BVN_') ? 'bvn' : 'nin';
+    const isBvn = service.startsWith('BVN_');
+    const kind = isBvn ? 'bvn' : 'nin';
+    if (!buffer && result) {
+      const requestedTier = service.split('_').pop()?.toLowerCase();
+      buffer = createVerificationSlipPdf({
+        kind: isBvn ? 'BVN' : 'NIN',
+        tier: ['premium', 'standard', 'regular', 'vnin'].includes(requestedTier || '') ? requestedTier : undefined,
+        reference: order.providerReference,
+        completedAt: order.updatedAt,
+        providerResult: result,
+      });
+    }
+    if (!buffer) throw new NotFoundException('K-Tech has not returned verification details for this slip yet. Refresh the order and try again.');
     return { buffer, filename: `${kind}-verification-slip-${order.id.slice(0, 8)}.pdf` };
   }
 
