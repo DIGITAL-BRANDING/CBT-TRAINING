@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUrl, IsUUID,
-  Length, Matches, Max, MaxLength, Min,
+  Length, Matches, Max, MaxLength, Min, IsDateString,
 } from 'class-validator';
 
 const PHONE = /^0[789][0-9]{9}$/;
@@ -99,4 +99,30 @@ export class NewsDto {
   @IsOptional() @IsString() @MaxLength(100) sourceName?: string;
   @IsOptional() @IsUrl({ protocols: ['http', 'https'], require_protocol: true }) @MaxLength(500) sourceUrl?: string;
   @IsBoolean() published: boolean;
+}
+
+const NEWS_CATEGORIES = ['JAMB', 'WAEC', 'NECO', 'ADMISSION', 'SCHOLARSHIP', 'GENERAL'] as const;
+
+export class EducationNewsDraftDto {
+  @IsString() @Length(5, 160) title: string;
+  @IsIn(NEWS_CATEGORIES) category: typeof NEWS_CATEGORIES[number];
+  @IsString() @Length(10, 300) summary: string;
+  @IsOptional() @IsString() @MaxLength(100) sourceName?: string;
+  @IsOptional() @IsUrl({ protocols: ['http', 'https'], require_protocol: true }) @MaxLength(500) sourceUrl?: string;
+  @IsOptional() @IsDateString() expiresAt?: string;
+}
+
+export class EducationNewsEditDto {
+  @IsOptional() @IsString() @Length(5, 160) title?: string;
+  @IsOptional() @IsIn(NEWS_CATEGORIES) category?: typeof NEWS_CATEGORIES[number];
+  @IsOptional() @IsString() @Length(10, 300) summary?: string;
+  @IsOptional() @IsString() @MaxLength(100) sourceName?: string | null;
+  @IsOptional() @IsUrl({ protocols: ['http', 'https'], require_protocol: true }) @MaxLength(500) sourceUrl?: string | null;
+  @IsOptional() @IsDateString() expiresAt?: string | null;
+}
+
+export class EducationNewsIntakeDto extends EducationNewsDraftDto {
+  @IsString() @Length(2, 100) override sourceName: string;
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }) @MaxLength(500) override sourceUrl: string;
+  @IsOptional() @IsString() @MaxLength(500) externalGuid?: string;
 }

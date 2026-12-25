@@ -15,6 +15,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "news:worker": "node dist/scripts/news-worker.js",
     "admin:create": "ts-node src/scripts/create-admin.ts",
     "db:seed:study": "prisma db seed -- --study-samples-only",
     "db:rls": "prisma db execute --file prisma/supabase-rls.sql --schema prisma/schema.prisma"

@@ -9,13 +9,14 @@ import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
 import { PricingModule } from '../pricing/pricing.module';
 import { AssistService } from './assist.service';
 import {
-  AssistRequestDto, AssistServiceDto, AssistUpdateDto, BookDto, LessonActionDto, LessonRequestDto, NewsDto,
+  AssistRequestDto, AssistServiceDto, AssistUpdateDto, BookDto, LessonActionDto, LessonRequestDto,
   ResolveDisputeDto, TeacherAssessmentDto, TeacherProfileDto, TeacherReviewDto,
 } from './dto';
 import { MAX_UPLOAD_BYTES, Upload } from './files';
 import { LibraryService } from './library.service';
 import { NewsService } from './news.service';
 import { TeachersService } from './teachers.service';
+import { AdminNewsController, NewsController } from './news.controller';
 
 const upload = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }));
 const UploadLimit = () => Throttle({ default: { limit: 20, ttl: 60_000 } });
@@ -96,20 +97,9 @@ class LibraryController {
   uploadCover(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @UploadedFile() file?: Upload) { return this.library.upload(id, u.id, 'cover', file); }
 }
 
-@ApiTags('education news')
-@Controller('news')
-class NewsController {
-  constructor(private readonly news: NewsService) {}
-  @Get() list(@Query('category') category?: string) { return this.news.list(category); }
-  @Get('admin') @Auth(...STAFF) all() { return this.news.adminList(); }
-  @Post('admin') @Auth(...STAFF) add(@Body() dto: NewsDto) { return this.news.save(dto); }
-  @Put('admin/:id') @Auth(...STAFF) edit(@Param('id', ParseUUIDPipe) id: string, @Body() dto: NewsDto) { return this.news.save(dto, id); }
-  @Delete('admin/:id') @Auth(...STAFF) remove(@Param('id', ParseUUIDPipe) id: string) { return this.news.remove(id); }
-}
-
 @Module({
   imports: [PricingModule],
-  controllers: [AssistController, TeachersController, LibraryController, NewsController],
+  controllers: [AssistController, TeachersController, LibraryController, NewsController, AdminNewsController],
   providers: [AssistService, TeachersService, LibraryService, NewsService],
   exports: [AssistService, TeachersService],
 })

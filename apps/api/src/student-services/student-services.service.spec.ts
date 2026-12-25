@@ -5,7 +5,8 @@ function setup(providerStatus: string) {
   const db = { serviceOrder: { findFirst: jest.fn().mockResolvedValue(order), update: jest.fn(({ data }) => ({ ...order, ...data })) } };
   const ktech = { transaction: jest.fn().mockResolvedValue({ status: true, data: { status: providerStatus, reference: 'ref' } }) };
   const wallet = { settleServiceOrder: jest.fn() };
-  return { wallet, service: new StudentServicesService(db as any, ktech as any, wallet as any, {} as any) };
+  const commerce = { updateTransaction: jest.fn() };
+  return { wallet, service: new StudentServicesService(db as any, ktech as any, wallet as any, {} as any, commerce as any) };
 }
 
 describe('refreshing a service order', () => {

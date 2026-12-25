@@ -11,11 +11,39 @@
 ## Deploying
 
 1. **Back up the database first.**
-2. Deploy the API, then run `npm run prisma:deploy` from `apps/api`. The migration `20261222130000_learning_centre` only adds tables and one wallet transaction type. It also turns on Row Level Security for the new tables and for `Wallet`, `WalletTransaction` and `ServiceOrder`, which did not have it before.
+2. Deploy the API, then run `npm run prisma:deploy` from `apps/api`. The migration `20261222130000_learning_centre` adds the learning-centre tables; `20261226100000_education_news_ingestion` adds the draft queue and carries existing news summaries into it for review.
 3. Deploy the web app.
 4. In `/board`, set **Profit & pricing**, then give each help service a price and switch it on. They start switched off.
 
-No new environment variables are needed.
+## Education news ingestion and review
+
+The worker accepts only configured RSS/Atom URLs from `NEWS_SOURCES_JSON`. It does not crawl JAMB, WAEC or NECO portals, does not collect credentials, and does not save full feed article bodies. Its short English summary is generated from the headline and links readers to the original source. Every new item is inserted as `DRAFT` with `isVerified=false`; the worker never publishes or overwrites an existing item. A duplicate `externalGuid` is skipped; when a feed has no GUID, the worker uses SHA-256 of `sourceName|title|sourceUrl`.
+
+Example Railway variables:
+
+```text
+DATABASE_URL=<Railway PostgreSQL pooled connection string>
+DIRECT_URL=<Railway PostgreSQL direct connection string>
+NEWS_SOURCES_JSON=[{"name":"Curated education RSS","url":"https://example.edu.ng/feed.xml","category":"GENERAL","expiresInDays":30}]
+NEWS_INGEST_TOKEN=<random secret with at least 32 characters>
+```
+
+Allowed categories are `JAMB`, `WAEC`, `NECO`, `ADMISSION`, `SCHOLARSHIP` and `GENERAL`. `expiresInDays` is optional (default 30, maximum 365). Set a separate high-entropy `NEWS_INGEST_TOKEN` only when an authenticated upstream needs `POST /v1/news/intake`; send it as `x-news-ingest-token`. The intake creates a draft too. Do not put tokens in feed URLs or log payloads.
+
+For Railway, create a Cron service from the same repository with root directory `apps/api`, the same database variables and the desired schedule. Build it with `npm run prisma:generate && npm run build`, then use `npm run news:worker` as its start command. The worker has a 15-second request timeout, up to three attempts per source, DNS/IP checks, redirect checks, a 2 MB feed limit and per-source error isolation.
+
+Verification commands (run from `apps/api`):
+
+```text
+npm run prisma:generate
+npm run prisma:deploy
+npm run build
+npm test -- --runInBand
+npm run news:worker -- --dry-run
+npm run news:worker
+```
+
+Review drafts in `/board` under **Education news**. `EDITOR` and `ADMIN` may edit, publish, archive or reject them. Publishing marks the item verified; public `GET /v1/news` only returns verified `PUBLISHED` items whose `expiresAt` is in the future or unset. The `/admin` panel has a read-only queue view for admins.
 
 ## How money moves
 

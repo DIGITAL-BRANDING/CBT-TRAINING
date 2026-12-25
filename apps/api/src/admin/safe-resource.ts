@@ -10,13 +10,12 @@ export const WRITABLE: Record<string, string[]> = {
   Topic: ['name'],
   Question: ['stem', 'explanation', 'status', 'difficulty', 'year', 'topic', 'imageUrl'],
   Option: ['label', 'text', 'isCorrect'],
-  NewsPost: ['title', 'category', 'summary', 'body', 'sourceName', 'sourceUrl', 'published', 'publishedAt'],
   Book: ['title', 'author', 'description', 'category', 'priceKobo', 'published'],
   AssistService: ['title', 'description', 'priceKobo', 'active', 'sort'],
   TeacherAssessment: ['status', 'adminNote'],
 };
-const CREATABLE = ['NewsPost'];
-const DELETABLE = ['NewsPost'];
+const CREATABLE: string[] = [];
+const DELETABLE: string[] = [];
 
 export const onlyWritable = (model: string, params: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(params).filter(([key]) => (WRITABLE[model] || []).includes(key.split('.')[0])));

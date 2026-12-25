@@ -31,6 +31,7 @@ export default function Dashboard() {
       <Card alert label="Orders to check" value={data.ordersToReview} href={list('ServiceOrder')}/>
       {isAdmin && <Card alert label="Teachers awaiting approval" value={data.teachersPending} href={list('TeacherProfile')}/>}
       {isAdmin && <Card alert label="Lesson disputes" value={data.disputes} href={list('LessonRequest')}/>}
+      {isAdmin && <Card alert label="Education news drafts" value={data.newsDrafts} href={list('EducationNews')}/>}
     </Grid>
     {isAdmin && <>
       <H4>Money, last 30 days</H4>
@@ -47,7 +48,7 @@ export default function Dashboard() {
       {isAdmin && <Card label="Exam sessions, 30 days" value={data.sessions}/>}
       <Card label="Published questions" value={data.questions} href={list('Question')}/>
       <Card label="Published books" value={data.books} href={list('Book')}/>
-      <Card label="News posts live" value={data.news} href={list('NewsPost')}/>
+      <Card label="News posts live" value={data.news} href={list('EducationNews')}/>
     </Grid>
     <H4>Question bank</H4>
     <Grid><Card label="Import JAMB, WAEC or NECO questions" value="CSV / XLSX" href="/admin/pages/question-import"/></Grid>

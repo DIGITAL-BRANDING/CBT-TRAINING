@@ -1,6 +1,5 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { NewsDto } from '../learning/dto';
 import { AssistService } from '../learning/assist.service';
 import { TeachersService } from '../learning/teachers.service';
 import { onlyWritable, WRITABLE } from './safe-resource';
@@ -58,23 +57,6 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
       return { record: fresh.toJSON(currentAdmin), notice };
     },
   });
-
-  const checkNews = async (request: any, context: any) => {
-    if (request.method !== 'post') return request;
-    const current = context.record?.params || {};
-    const merged: Record<string, unknown> = {
-      title: current.title, category: current.category || 'GENERAL', summary: current.summary, body: current.body,
-      sourceName: current.sourceName, sourceUrl: current.sourceUrl, published: current.published || false,
-      ...onlyWritable('NewsPost', request.payload || {}),
-    };
-    const published = merged.published === true || merged.published === 'true';
-    const dto = plainToInstance(NewsDto, { ...merged, published, publishedAt: undefined,
-      sourceName: merged.sourceName || undefined, sourceUrl: merged.sourceUrl || undefined });
-    const [problem] = await validate(dto);
-    if (problem) fail(problem.property, Object.values(problem.constraints || {})[0]);
-    const publishedAt = published ? current.publishedAt || new Date().toISOString() : null;
-    return { ...request, payload: { ...request.payload, published, publishedAt, category: merged.category } };
-  };
 
   const checkBook = async (request: any, context: any) => {
     if (request.method !== 'post') return request;
@@ -175,13 +157,9 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
       },
     }),
 
-    resource('NewsPost', 'Content', isStaff, {
-      listProperties: ['title', 'category', 'published', 'publishedAt'],
-      properties: { body: { type: 'textarea' }, summary: { type: 'textarea' }, publishedAt: { isVisible: { list: true, show: true, edit: false, filter: false } } },
-      actions: {
-        new: { isAccessible: isStaff, before: [checkNews] }, edit: { isAccessible: isStaff, before: [checkNews] },
-        delete: { isAccessible: isStaff },
-      },
+    resource('EducationNews', 'Content', isAdmin, {
+      listProperties: ['title', 'category', 'status', 'isVerified', 'sourceName', 'publishedAt', 'expiresAt'],
+      sort: { sortBy: 'createdAt', direction: 'desc' },
     }),
     resource('Book', 'Content', isStaff, { properties: { ...price, description: { type: 'textarea' } },
       listProperties: ['title', 'author', 'category', 'priceKobo', 'published'],

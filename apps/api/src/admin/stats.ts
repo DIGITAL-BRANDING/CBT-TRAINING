@@ -3,14 +3,15 @@ import { PrismaClient, Role } from '@prisma/client';
 /** Figures for the dashboard. Money and user totals are only worked out for administrators. */
 export async function dashboardStats(db: PrismaClient, role: Role) {
   const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
-  const [questions, books, news, helpOpen, ordersToReview] = await Promise.all([
+  const [questions, books, news, newsDrafts, helpOpen, ordersToReview] = await Promise.all([
     db.question.count({ where: { status: 'PUBLISHED' } }),
     db.book.count({ where: { published: true } }),
-    db.newsPost.count({ where: { published: true } }),
+    db.educationNews.count({ where: { status: 'PUBLISHED', isVerified: true, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }),
+    db.educationNews.count({ where: { status: 'DRAFT' } }),
     db.assistRequest.count({ where: { status: { in: ['SUBMITTED', 'IN_PROGRESS'] } } }),
     db.serviceOrder.count({ where: { status: { in: ['REVIEW', 'PENDING'] } } }),
   ]);
-  const content = { questions, books, news, helpOpen, ordersToReview };
+  const content = { questions, books, news, newsDrafts, helpOpen, ordersToReview };
   if (role !== Role.ADMIN) return { role, ...content };
 
   const weekStart = new Date();
@@ -56,7 +57,7 @@ export async function operationalReports(db: PrismaClient, role: Role) {
     db.examSession.count({ where: { status: 'SUBMITTED', submittedAt: { gte: since } } }),
     db.question.count({ where: { status: 'PUBLISHED' } }),
     db.book.count({ where: { published: true } }),
-    db.newsPost.count({ where: { published: true } }),
+    db.educationNews.count({ where: { status: 'PUBLISHED', isVerified: true, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }),
     db.wallet.aggregate({ _sum: { balanceKobo: true } }),
     db.walletTransaction.aggregate({ _sum: { amountKobo: true }, where: { kind: 'FUNDING', status: 'COMPLETED', createdAt: { gte: since } } }),
     db.walletTransaction.aggregate({ _sum: { amountKobo: true }, where: { kind: 'SERVICE_PURCHASE', status: 'COMPLETED', createdAt: { gte: since } } }),

@@ -165,43 +165,48 @@ function BookAdmin({ token }: { token: string }) {
   </section>;
 }
 
-type Post = { id: string; title: string; category: string; summary: string; body: string; sourceName: string | null; sourceUrl: string | null; published: boolean };
+type Post = { id: string; title: string; category: string; summary: string; sourceName: string | null; sourceUrl: string | null; status: string; isVerified: boolean; publishedAt: string | null; expiresAt: string | null };
 
 function NewsEditor({ post, token, onDone }: { post: Post | null; token: string; onDone: () => void }) {
-  const [form, setForm] = useState({ title: post?.title || '', category: post?.category || 'GENERAL', summary: post?.summary || '', body: post?.body || '', sourceName: post?.sourceName || '', sourceUrl: post?.sourceUrl || '', published: post?.published || false });
+  const [form, setForm] = useState({ title: post?.title || '', category: post?.category || 'GENERAL', summary: post?.summary || '', sourceName: post?.sourceName || '', sourceUrl: post?.sourceUrl || '', expiresAt: post?.expiresAt?.slice(0, 10) || '' });
   const action = useAction();
   const set = (patch: Partial<typeof form>) => setForm(old => ({ ...old, ...patch }));
   async function save(event: FormEvent) {
     event.preventDefault();
-    const saved = await action.run(() => api('/news/admin' + (post ? '/' + post.id : ''), { token, method: post ? 'PUT' : 'POST', body: { ...form, sourceName: form.sourceName || undefined, sourceUrl: form.sourceUrl || undefined } }));
+    const saved = await action.run(() => api('/admin/news' + (post ? '/' + post.id : ''), { token, method: post ? 'PATCH' : 'POST', body: { ...form, sourceName: form.sourceName || null, sourceUrl: form.sourceUrl || null, expiresAt: form.expiresAt || null } }));
     if (saved) onDone();
   }
   return <form className="control-add" onSubmit={e => { void save(e); }}>
     <label className="control-field">Title<input required minLength={5} maxLength={160} value={form.title} onChange={e => set({ title: e.target.value })}/></label>
     <label className="control-field">Category<select value={form.category} onChange={e => set({ category: e.target.value })}>{NEWS_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></label>
     <label className="control-field">Short summary<textarea rows={2} required minLength={10} maxLength={300} value={form.summary} onChange={e => set({ summary: e.target.value })}/></label>
-    <label className="control-field">Full story<textarea rows={6} required minLength={10} maxLength={20000} value={form.body} onChange={e => set({ body: e.target.value })}/></label>
     <label className="control-field">Source name<input maxLength={100} value={form.sourceName} onChange={e => set({ sourceName: e.target.value })}/></label>
     <label className="control-field">Official source link<input type="url" maxLength={500} placeholder="https://" value={form.sourceUrl} onChange={e => set({ sourceUrl: e.target.value })}/></label>
-    <label className="control-toggle"><span>Published</span><input type="checkbox" checked={form.published} onChange={e => set({ published: e.target.checked })}/></label>
+    <label className="control-field">Hide after (optional)<input type="date" value={form.expiresAt} onChange={e => set({ expiresAt: e.target.value })}/></label>
+    <p className="control-help">Saving always creates or updates a draft. Publishing is a separate review action.</p>
     <Status error={action.error}/>
-    <div className="lc-actions"><button className="button primary" disabled={action.busy}>Save post</button><button type="button" className="button secondary" onClick={onDone}>Close</button></div>
+    <div className="lc-actions"><button className="button primary" disabled={action.busy}>{action.busy ? 'Saving…' : 'Save draft'}</button><button type="button" className="button secondary" onClick={onDone}>Close</button></div>
   </form>;
 }
 
 function NewsAdmin({ token }: { token: string }) {
-  const posts = useResource<Post[]>('/news/admin', token);
+  const [status, setStatus] = useState('ALL');
+  const posts = useResource<Post[]>('/admin/news' + (status === 'ALL' ? '' : '?status=' + status), token);
   const [editing, setEditing] = useState<Post | null | 'new'>(null);
   const action = useAction();
   const done = () => { setEditing(null); void posts.reload(); };
-  return <section className="panel control-section"><Heading title="Education news" text="Write updates and link the official source so students can confirm them."/>
+  return <section className="panel control-section"><Heading title="Education news review queue" text="Review RSS, curated intake and manual drafts. Ingested content never publishes automatically."/>
     <Status error={posts.error || action.error}/>
     {editing ? <NewsEditor key={editing === 'new' ? 'new' : editing.id} post={editing === 'new' ? null : editing} token={token} onDone={done}/> :
-      <button className="button primary" onClick={() => setEditing('new')}>Write a post</button>}
+      <div className="lc-actions"><button className="button primary" onClick={() => setEditing('new')}>Write a draft</button><label className="control-field">Queue status<select value={status} onChange={e => setStatus(e.target.value)}>{['ALL', 'DRAFT', 'PUBLISHED', 'ARCHIVED', 'REJECTED'].map(value => <option key={value}>{value}</option>)}</select></label></div>}
     <div className="admin-order-list">{posts.data?.map(p => <article className="admin-order" key={p.id}>
-      <div className="admin-order-heading"><div><strong>{p.title}</strong><small>{p.category}</small></div><span>{p.published ? 'PUBLISHED' : 'DRAFT'}</span></div>
-      <div className="lc-actions"><button className="text-button" onClick={() => setEditing(p)}>Edit</button>
-        <button className="text-button" onClick={() => { if (window.confirm('Delete this post?')) void action.run(() => api('/news/admin/' + p.id, { token, method: 'DELETE' })).then(done); }}>Delete</button></div>
+      <div className="admin-order-heading"><div><strong>{p.title}</strong><small>{p.category}{p.sourceName ? ` · ${p.sourceName}` : ''}{p.isVerified ? ' · verified' : ''}</small></div><span>{p.status}</span></div>
+      <p>{p.summary}</p>
+      <div className="lc-actions">
+        {p.status === 'DRAFT' && <><button className="text-button" onClick={() => setEditing(p)}>Edit draft</button><button className="text-button" onClick={() => { if (window.confirm('Publish this reviewed item?')) void action.run(() => api('/admin/news/' + p.id + '/publish', { token, method: 'POST' })).then(done); }}>Publish</button><button className="text-button" onClick={() => { if (window.confirm('Reject this draft?')) void action.run(() => api('/admin/news/' + p.id + '/reject', { token, method: 'POST' })).then(done); }}>Reject</button></>}
+        {p.status === 'PUBLISHED' && <button className="text-button" onClick={() => { if (window.confirm('Archive this news item?')) void action.run(() => api('/admin/news/' + p.id + '/archive', { token, method: 'POST' })).then(done); }}>Archive</button>}
+        {p.sourceUrl && <a className="text-button" href={p.sourceUrl} target="_blank" rel="noopener noreferrer">Open source</a>}
+      </div>
     </article>)}</div>
   </section>;
 }
