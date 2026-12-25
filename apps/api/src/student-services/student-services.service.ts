@@ -11,6 +11,43 @@ import { CommerceService } from '../commerce/commerce.service';
 
 type Details = Record<string, string | number | null>;
 
+const PDF_KEYS = new Set(['pdf_base64', 'pdfbase64', 'file_base64', 'filebase64', 'slip_base64', 'slipbase64', 'base64']);
+function pdfBuffer(value: unknown, pdfContext = false, depth = 0): Buffer | null {
+  if (depth > 7 || !value) return null;
+  if (typeof value === 'string') {
+    const encoded = value.replace(/^data:[^;,]+;base64,/i, '').replace(/\s+/g, '');
+    if (!pdfContext || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return null;
+    const buffer = Buffer.from(encoded, 'base64');
+    return buffer.length <= 25 * 1024 * 1024 && buffer.subarray(0, 5).toString('ascii') === '%PDF-' ? buffer : null;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) { const found = pdfBuffer(item, pdfContext, depth + 1); if (found) return found; }
+    return null;
+  }
+  if (typeof value !== 'object') return null;
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    const normalized = key.toLowerCase().replace(/[^a-z]/g, '');
+    const context = pdfContext || /pdf|slip|file|document/.test(normalized);
+    const found = pdfBuffer(child, context || PDF_KEYS.has(normalized), depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function hidePdfData(value: unknown, depth = 0, pdfContext = false): unknown {
+  if (depth > 7 || !value) return value;
+  if (typeof value === 'string') return pdfContext && pdfBuffer(value, true) ? '[Available for secure download]' : value;
+  if (typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(item => hidePdfData(item, depth + 1, pdfContext));
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, child]) => {
+    const normalized = key.toLowerCase().replace(/[^a-z]/g, '');
+    const slipContext = pdfContext || /pdf|slip|file|document/.test(normalized);
+    const isPdfValue = PDF_KEYS.has(normalized) || ['pdf', 'slip', 'file', 'document'].includes(normalized);
+    return [key, typeof child === 'string' && slipContext && (isPdfValue || !!pdfBuffer(child, true))
+      ? '[Available for secure download]' : hidePdfData(child, depth + 1, slipContext)];
+  }));
+}
+
 function identityKey() {
   const secret = process.env.JWT_SECRET?.trim();
   if (!secret) throw new ServiceUnavailableException('Identity order encryption is not configured.');
@@ -184,7 +221,9 @@ export class StudentServicesService {
     let providerData: Prisma.JsonValue | null = order.providerData;
     const stored = providerData && typeof providerData === 'object' && !Array.isArray(providerData) ? providerData as Record<string, Prisma.JsonValue> : null;
     if (order.kind === 'IDENTITY' && typeof stored?.encryptedIdentityResult === 'string') {
-      providerData = revealJson(stored.encryptedIdentityResult) as Prisma.JsonValue;
+      const result = revealJson(stored.encryptedIdentityResult);
+      providerData = hidePdfData(result) as Prisma.JsonValue;
+      return { ...order, details, providerData, hasVerificationSlip: !!pdfBuffer(result) };
     }
     return { ...order, details, providerData };
   }
@@ -281,6 +320,27 @@ export class StudentServicesService {
     else if (status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, order.kind === 'IDENTITY' ? safeProviderResult(response) : response);
     return this.db.serviceOrder.update({ where: { id }, data: { status, providerStatus: info.providerStatus || order.providerStatus,
       ...(order.kind === 'IDENTITY' && status === 'COMPLETED' ? { providerData: { encryptedIdentityResult: protectJson(response) } as Prisma.InputJsonValue } : {}) } });
+  }
+
+  async verificationSlipDownload(id: string, userId: string) {
+    const order = await this.order(id, userId);
+    if (order.kind !== 'IDENTITY' || order.status !== 'COMPLETED') {
+      throw new NotFoundException('A completed NIN/BVN verification slip is not available for this order yet.');
+    }
+    const stored = order.providerData && typeof order.providerData === 'object' && !Array.isArray(order.providerData)
+      ? order.providerData as Record<string, Prisma.JsonValue> : null;
+    let result = typeof stored?.encryptedIdentityResult === 'string' ? revealJson(stored.encryptedIdentityResult) : null;
+    let buffer = result ? pdfBuffer(result) : null;
+    if (!buffer) {
+      if (!order.providerReference) throw new NotFoundException('K-Tech did not return a verification reference for this order, so its slip cannot be fetched yet.');
+      result = await this.ktech.verificationSlip(order.providerReference);
+      buffer = pdfBuffer(result);
+      if (!buffer) throw new NotFoundException('K-Tech has not returned a downloadable slip for this verification yet. Refresh the order later and try again.');
+      await this.db.serviceOrder.update({ where: { id: order.id }, data: { providerData: { encryptedIdentityResult: protectJson(result) } as Prisma.InputJsonValue } });
+    }
+    const service = String((order.details as Details).identityService || '');
+    const kind = service.startsWith('BVN_') ? 'bvn' : 'nin';
+    return { buffer, filename: `${kind}-verification-slip-${order.id.slice(0, 8)}.pdf` };
   }
 
 }

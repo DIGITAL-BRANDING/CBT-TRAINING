@@ -148,5 +148,18 @@ export class KtechService {
   }
   transaction(reference: string) { return this.request('/transactions/' + encodeURIComponent(reference)); }
   jambRequest(reference: string) { return this.request('/identity/requests/' + encodeURIComponent(reference)); }
-  verificationSlip(reference: string) { return this.request('/verification/slip/' + encodeURIComponent(reference)); }
+  async verificationSlip(reference: string) {
+    if (!this.configured) throw new ServiceUnavailableException('K-Tech is not configured.');
+    const response = await fetch('https://k-tech.com.ng/api/v1/verification/slip/' + encodeURIComponent(reference), {
+      headers: { 'X-API-Key': process.env.KTECH_API_KEY!.trim() }, signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new KtechApiError(response.status);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 25 * 1024 * 1024) throw new ServiceUnavailableException('K-Tech returned a slip that is too large to download.');
+    if (bytes.subarray(0, 5).toString('ascii') === '%PDF-') {
+      return { status: true, data: { pdf_base64: bytes.toString('base64'), content_type: response.headers.get('content-type') || 'application/pdf' } };
+    }
+    try { return JSON.parse(bytes.toString('utf8')) as unknown; }
+    catch { throw new ServiceUnavailableException('K-Tech returned an unrecognised verification slip response.'); }
+  }
 }

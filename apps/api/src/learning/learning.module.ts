@@ -10,7 +10,7 @@ import { PricingModule } from '../pricing/pricing.module';
 import { AssistService } from './assist.service';
 import {
   AssistRequestDto, AssistServiceDto, AssistUpdateDto, BookDto, LessonActionDto, LessonRequestDto, NewsDto,
-  ResolveDisputeDto, TeacherProfileDto, TeacherReviewDto,
+  ResolveDisputeDto, TeacherAssessmentDto, TeacherProfileDto, TeacherReviewDto,
 } from './dto';
 import { MAX_UPLOAD_BYTES, Upload } from './files';
 import { LibraryService } from './library.service';
@@ -51,6 +51,9 @@ class TeachersController {
   }
   @Get('me') @Auth() me(@CurrentUser() u: AuthUser) { return this.teachers.mine(u.id); }
   @Put('me') @Auth() save(@CurrentUser() u: AuthUser, @Body() dto: TeacherProfileDto) { return this.teachers.save(u.id, dto); }
+  @Get('assessments') @Auth(Role.TEACHER) assessments(@CurrentUser() u: AuthUser) { return this.teachers.assessmentHistory(u.id); }
+  @Post('assessments') @Auth(Role.TEACHER) @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  submitAssessment(@CurrentUser() u: AuthUser, @Body() dto: TeacherAssessmentDto) { return this.teachers.submitAssessment(u.id, dto); }
   @Post('me/document') @Auth() @upload() @UploadLimit() @ApiConsumes('multipart/form-data')
   document(@CurrentUser() u: AuthUser, @UploadedFile() file?: Upload) { return this.teachers.uploadDocument(u.id, file); }
 

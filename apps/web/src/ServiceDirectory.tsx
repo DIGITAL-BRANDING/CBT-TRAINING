@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, messageOf } from './api';
+import { api, downloadFile, messageOf } from './api';
 import type { AuthState } from './types';
 import { BoardLogo } from './BoardArtwork';
 import { usePortalContent } from './PortalProvider';
@@ -9,7 +9,7 @@ import './service-directory.css';
 
 type Network = 'MTN' | 'GLO' | 'AIRTEL' | '9MOBILE';
 type Plan = { id: string; name: string; price: number | null };
-type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN' | 'IDENTITY'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; providerData?: { data?: unknown } | null };
+type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN' | 'IDENTITY'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; providerData?: { data?: unknown } | null; hasVerificationSlip?: boolean };
 type ResultPinPrice = { examType: string; label: string; unitPrice: number; inStock: number; isActive: boolean };
 const networks: Network[] = ['MTN', 'GLO', 'AIRTEL', '9MOBILE'];
 const jambOptions = [
@@ -218,29 +218,29 @@ export function ServiceOrdersPage({ auth, onAuth }: { auth: AuthState | null; on
           ? <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/retry', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Retry request</button>
           : ['PENDING', 'REVIEW'].includes(order.status) && <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/refresh', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Refresh status</button>}</div>
         {order.kind === 'PIN' && order.providerData && <details className="pin-receipt"><summary>View purchased PIN details</summary><pre>{JSON.stringify(order.providerData.data ?? order.providerData, null, 2)}</pre></details>}
-        {order.kind === 'IDENTITY' && order.providerData && <IdentityReceipt data={order.providerData}/>}
+        {order.kind === 'IDENTITY' && <IdentityReceipt orderId={order.id} service={String(order.details.identityService || '')} status={order.status} data={order.providerData} hasSlip={order.hasVerificationSlip} providerReference={order.providerReference} auth={auth}/>}
       </article>)}</div>}
     <button className="button secondary" disabled={loading} onClick={() => { void refresh(); }}>Refresh orders</button>
   </div>;
 }
 
-function IdentityReceipt({ data }: { data: NonNullable<Order['providerData']> }) {
-  const provider = data as Record<string, unknown>;
-  const result = (provider.data && typeof provider.data === 'object' ? provider.data : provider) as Record<string, unknown>;
-  const pdf = typeof result.pdf_base64 === 'string' ? result.pdf_base64 : typeof result.pdfBase64 === 'string' ? result.pdfBase64 : '';
-  function openPdf() {
-    try {
-      const encoded = pdf.replace(/^data:application\/pdf;base64,/, '');
-      const binary = atob(encoded);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      window.open(url, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch { /* The JSON result remains available below if the provider PDF is malformed. */ }
+function IdentityReceipt({ orderId, service, status, data, hasSlip, providerReference, auth }: { orderId: string; service: string; status: string; data?: Order['providerData']; hasSlip?: boolean; providerReference?: string | null; auth: AuthState }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const label = service.startsWith('BVN_') ? 'BVN' : 'NIN';
+  const provider = data && typeof data === 'object' ? data as Record<string, unknown> : null;
+  const result = provider?.data && typeof provider.data === 'object' ? provider.data : provider;
+  async function download() {
+    setBusy(true); setError('');
+    try { await downloadFile('/student-services/orders/' + orderId + '/verification-slip', auth.token, label.toLowerCase() + '-verification-slip.pdf'); }
+    catch (e) { setError(messageOf(e)); }
+    finally { setBusy(false); }
   }
-  return <details className="pin-receipt identity-receipt"><summary>View verification result</summary>
-    {pdf && <button className="button secondary" type="button" onClick={openPdf}>Open result PDF <Icon name="arrow" size={15}/></button>}
-    <pre>{JSON.stringify({ ...result, pdf_base64: pdf ? '[PDF available above]' : result.pdf_base64 }, null, 2)}</pre>
+  return <details className="pin-receipt identity-receipt"><summary>Verification result and slip</summary>
+    {status === 'COMPLETED' && (hasSlip || providerReference) ? <button className="button secondary" type="button" disabled={busy} onClick={() => { void download(); }}>{busy ? 'Preparing slip…' : 'Download ' + label + ' verification slip'} <Icon name="arrow" size={15}/></button>
+      : status === 'COMPLETED' ? <p className="identity-slip-pending">K-Tech completed this verification but did not return a downloadable slip or reference with the response.</p>
+      : <p className="identity-slip-pending">The downloadable slip appears here after K-Tech completes the verification. Refresh the order status above to check again.</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {result && <pre>{JSON.stringify(result, null, 2)}</pre>}
   </details>;
 }

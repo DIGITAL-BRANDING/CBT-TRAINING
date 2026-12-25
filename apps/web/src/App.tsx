@@ -14,7 +14,8 @@ import { usePortalContent } from './PortalProvider';
 import { ExamPinsPage, ServiceOrdersPage, VtuPage } from './ServiceDirectory';
 import { IdentityServicesPage } from './IdentityServices';
 import { WalletPage } from './Wallet';
-import { AgentDashboard, TeacherDashboard } from './RoleDashboards';
+import { AgentDashboard, FamilyDashboard, TeacherDashboard } from './RoleDashboards';
+import { TeacherAssessmentPage } from './TeacherAssessmentPage';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { HelpPage } from './learning/HelpPage';
 import { TeachersPage } from './learning/TeachersPage';
@@ -26,7 +27,9 @@ import './wallet.css';
 const links = [
   { route: 'overview', label: 'Dashboard', icon: 'grid' },
   { route: 'teacher-dashboard', label: 'Teacher dashboard', icon: 'user' },
+  { route: 'teacher-assessment', label: 'Teaching assessment', icon: 'clipboard' },
   { route: 'agent-dashboard', label: 'Agent dashboard', icon: 'briefcase' },
+  { route: 'family-dashboard', label: 'Family dashboard', icon: 'users' },
   { route: 'practice', label: 'Practice', icon: 'clipboard' },
   { route: 'bank', label: 'Question bank', icon: 'book' },
   { route: 'science-class', label: 'Science class', icon: 'flask' },
@@ -39,35 +42,51 @@ const links = [
   { route: 'pins', label: 'Buy exam PINs', icon: 'clipboard' },
   { route: 'services/check', label: 'Result checking', icon: 'search' },
   { route: 'services/jamb', label: 'JAMB services', icon: 'briefcase' },
-  { route: 'identity', label: 'NIN & BVN verification', icon: 'user' },
+  { route: 'identity/nin', label: 'NIN verification', icon: 'user' },
+  { route: 'identity/bvn', label: 'BVN verification', icon: 'user' },
   { route: 'vtu', label: 'VTU services', icon: 'layers' },
   { route: 'wallet', label: 'Wallet', icon: 'briefcase' },
   { route: 'orders', label: 'My service orders', icon: 'clipboard' },
 ];
 const navigationGroups = [
   { label: 'Overview', routes: ['overview'] },
-  { label: 'Exam workspace', routes: ['practice', 'bank', 'science-class', 'results'] },
-  { label: 'Learning centre', routes: ['help', 'teachers', 'library', 'news'] },
-  { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'identity', 'vtu', 'services'] },
-  { label: 'Account', routes: ['wallet', 'orders'] },
+  { label: 'Study', routes: ['practice', 'bank', 'science-class', 'results'] },
+  { label: 'Learning support', routes: ['teachers', 'help', 'library', 'news'] },
+  { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'identity/nin', 'identity/bvn', 'vtu', 'services'] },
+  { label: 'Wallet & orders', routes: ['wallet', 'orders'] },
 ];
 function dashboardForRole(role?: string) {
-  return role === 'TEACHER' ? 'teacher-dashboard' : role === 'AGENT' ? 'agent-dashboard' : 'overview';
+  if (role === 'TEACHER') return 'teacher-dashboard';
+  if (role === 'AGENT') return 'agent-dashboard';
+  if (role === 'GUARDIAN') return 'family-dashboard';
+  return 'overview';
 }
 function navigationForRole(role?: string) {
   if (role === 'TEACHER') return [
     { label: 'Overview', routes: ['teacher-dashboard'] },
-    { label: 'Teaching', routes: ['teachers'] },
-    { label: 'Exam workspace', routes: ['practice', 'bank', 'results'] },
-    { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'identity', 'vtu'] },
-    { label: 'Account', routes: ['wallet', 'orders'] },
+    { label: 'Teaching', routes: ['teachers', 'teacher-assessment'] },
+    { label: 'Personal study', routes: ['practice', 'bank', 'results'] },
+    { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'identity/nin', 'identity/bvn', 'vtu'] },
+    { label: 'Wallet & orders', routes: ['wallet', 'orders'] },
   ];
   if (role === 'AGENT') return [
     { label: 'Overview', routes: ['agent-dashboard'] },
-    { label: 'Commerce', routes: ['pins', 'services/check', 'services/jamb', 'identity', 'vtu'] },
-    { label: 'Account', routes: ['wallet', 'orders'] },
+    { label: 'Sell services', routes: ['pins', 'services/check', 'services/jamb', 'identity/nin', 'identity/bvn', 'vtu', 'services'] },
+    { label: 'Money & orders', routes: ['wallet', 'orders'] },
+  ];
+  if (role === 'GUARDIAN') return [
+    { label: 'Overview', routes: ['family-dashboard'] },
+    { label: 'Support learning', routes: ['teachers', 'help', 'library', 'news'] },
+    { label: 'Exam services', routes: ['pins', 'services/check', 'services/jamb', 'identity/nin', 'identity/bvn', 'services'] },
+    { label: 'Wallet & orders', routes: ['wallet', 'orders'] },
   ];
   return navigationGroups;
+}
+function roleLabel(role?: string) {
+  if (role === 'TEACHER') return 'TEACHER';
+  if (role === 'AGENT') return 'BUSINESS';
+  if (role === 'GUARDIAN') return 'PARENT / GUARDIAN';
+  return 'STUDENT';
 }
 function routeFromHash() {
   if (!window.location.hash && /^\/board\/?$/.test(window.location.pathname)) return 'board';
@@ -171,7 +190,13 @@ export default function App() {
   }
   function changeExam(code: string) { setSelectedExam(code); setPracticePreset(null); }
   const section = route.split('/')[0];
+  useEffect(() => {
+    if (!auth) return;
+    const roleHomeRoutes = ['overview', 'teacher-dashboard', 'agent-dashboard', 'family-dashboard'];
+    if (roleHomeRoutes.includes(section) && section !== dashboardForRole(auth.user.role)) navigate(dashboardForRole(auth.user.role));
+  }, [auth, section]);
   const active = section === 'session' ? 'practice' : section === 'result' ? 'results' :
+    section === 'identity' ? route.split('/').slice(0, 2).join('/') :
     section === 'services' && route.split('/')[1] === 'token' ? 'pins' :
     section === 'services' && ['check', 'jamb'].includes(route.split('/')[1]) ? route.split('/').slice(0, 2).join('/') : section;
   const title = section === 'session' ? 'Session workspace' : section === 'result' ? 'Session result' : links.find(l => l.route === active)?.label || 'Dashboard';
@@ -203,14 +228,12 @@ export default function App() {
   else if (section === 'news') content = <NewsPage/>;
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
-  else if (section === 'identity') content = <IdentityServicesPage auth={auth} onAuth={openAuth}/>;
+  else if (section === 'identity') content = <IdentityServicesPage key={route} type={route.split('/')[1] as 'nin' | 'bvn' | undefined} auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
-  else if (section === 'teacher-dashboard') content = <TeacherDashboard auth={auth} onAuth={openAuth} onAssessment={subjectName => {
-    const wanted = subjectName.trim().toLowerCase();
-    const match = catalog.flatMap(body => body.subjects.map(subject => ({ body, subject }))).find(item => item.subject.code.toLowerCase() === wanted || item.subject.name.toLowerCase() === wanted);
-    selectExam(match?.body.code || 'JAMB', match ? { subject: match.subject.code } : null);
-  }}/>;
+  else if (section === 'teacher-dashboard') content = <TeacherDashboard auth={auth} onAuth={openAuth}/>;
+  else if (section === 'teacher-assessment') content = <TeacherAssessmentPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'agent-dashboard') content = <AgentDashboard auth={auth} onAuth={openAuth}/>;
+  else if (section === 'family-dashboard') content = <FamilyDashboard auth={auth} onAuth={openAuth}/>;
   else if (section === 'wallet') content = <WalletPage auth={auth} onAuth={openAuth} onSignedOut={signOut} onProfileSaved={user => {
     if (!auth) return;
     const updated = { ...auth, user }; writeAuth(updated); setAuth(updated);
@@ -221,7 +244,7 @@ export default function App() {
   return <div className="app-shell">
     {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <aside className={'sidebar ' + (menuOpen ? 'open' : '')}>
-      <button className="brand" onClick={() => navigate(dashboardForRole(auth?.user.role))} aria-label={settings.siteName + ' home'}><BrandMark size={44}/><span><strong>{settings.siteName}</strong><small>{auth?.user.role === 'TEACHER' ? 'TEACHER' : auth?.user.role === 'AGENT' ? 'RESELLER' : 'STUDENT'}</small></span></button>
+      <button className="brand" onClick={() => navigate(dashboardForRole(auth?.user.role))} aria-label={settings.siteName + ' home'}><BrandMark size={44}/><span><strong>{settings.siteName}</strong><small>{roleLabel(auth?.user.role)}</small></span></button>
       <nav className="workspace-nav" aria-label="Workspace navigation">{navigationForRole(auth?.user.role).map(group => {
         const items = group.routes.filter(path => (path !== 'pins' || services.showTokens) && (path !== 'services/check' || services.showChecking) &&
           (path !== 'services/jamb' || services.showJamb) && (path !== 'vtu' || services.showVtu));
@@ -238,7 +261,7 @@ export default function App() {
     </aside>
     <div className="main-area">
       <header className="topbar"><div className="top-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu"/></button>
-        <span className="breadcrumb-root">Student workspace</span><Icon name="chevron" size={15}/><strong>{title}</strong></div>
+        <span className="breadcrumb-root">Your workspace</span><Icon name="chevron" size={15}/><strong>{title}</strong></div>
         <div className="top-actions"><span className={'connection ' + (online ? '' : 'is-offline')}><Icon name={online ? 'wifi' : 'offline'} size={16}/>{online ? 'Online' : 'Offline'}</span><ThemeSwitcher compact/>
           {auth ? <div className="account-wrap"><button className="account-button" onClick={() => setAccountOpen(!accountOpen)} aria-expanded={accountOpen}><span className="avatar">{auth.user.name.charAt(0).toUpperCase()}</span><span className="account-name">{auth.user.name}</span><Icon name="down" size={15}/></button>
             {accountOpen && <div className="account-menu"><strong>{auth.user.name}</strong><small>{auth.user.email || auth.user.phone}</small><button onClick={signOut}><Icon name="logout" size={17}/> Sign out</button></div>}</div> :

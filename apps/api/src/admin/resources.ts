@@ -87,6 +87,16 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
     return request;
   };
 
+  const checkTeacherAssessment = (request: any, context: any) => {
+    if (request.method !== 'post') return request;
+    const current = context.record?.params || {};
+    const status = String(request.payload?.status ?? current.status ?? 'PENDING');
+    if (!['PENDING', 'APPROVED', 'REVISION_REQUIRED'].includes(status)) fail('status', 'Choose a valid teacher assessment status.');
+    const adminNote = request.payload?.adminNote ?? current.adminNote ?? '';
+    if (status === 'REVISION_REQUIRED' && !String(adminNote).trim()) fail('adminNote', 'Add feedback explaining what the teacher should revise.');
+    return { ...request, payload: onlyWritable('TeacherAssessment', request.payload || {}) };
+  };
+
   const checkPrice = (request: any) => {
     const price = request.payload?.priceKobo;
     if (request.method === 'post' && price !== undefined && !(Number.isInteger(Number(price)) && Number(price) >= 0 && Number(price) <= 100_000_000)) fail('priceKobo', 'Enter the price in kobo as a whole number.');
@@ -117,6 +127,17 @@ export function buildResources({ db, teachers, assist, getModelByName, Validatio
         reject: button(r => r.status === 'PENDING', 'Reject this application?', id => teachers.review(id, { status: 'REJECTED' })),
         suspend: button(r => r.status === 'APPROVED', 'Suspend this teacher?', id => teachers.review(id, { status: 'SUSPENDED' })),
       },
+    }),
+    resource('TeacherAssessment', 'Teaching review', isAdmin, {
+      listProperties: ['profile', 'subject', 'level', 'topic', 'status', 'createdAt'],
+      properties: {
+        learningGoals: { type: 'textarea', isVisible: { list: false, show: true, edit: false, filter: false } },
+        lessonPlan: { type: 'textarea', isVisible: { list: false, show: true, edit: false, filter: false } },
+        evaluationPlan: { type: 'textarea', isVisible: { list: false, show: true, edit: false, filter: false } },
+        inclusionPlan: { type: 'textarea', isVisible: { list: false, show: true, edit: false, filter: false } },
+        adminNote: { type: 'textarea' },
+      },
+      actions: { edit: { isAccessible: isAdmin, before: [checkTeacherAssessment] } },
     }),
 
     resource('AssistRequest', 'Student services', isStaff, {

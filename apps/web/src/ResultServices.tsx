@@ -32,12 +32,14 @@ export function ServicesPanel() {
   const tokens = tokenBoards.filter(board => services.showTokens && services.tokens[board].visible);
   if (!tokens.length && !services.showChecking && !services.showJamb && !services.showVtu) return null;
   return <section className="page-section services-panel">
-    <div className="section-heading"><div><h2>Student services in one place</h2><p>Buy exam tokens, check results, request JAMB services and access VTU essentials from one trusted workspace.</p></div>
+    <div className="section-heading"><div><h2>Student services in one place</h2><p>Buy exam tokens, check results, request JAMB services, verify NIN or BVN and access VTU essentials from one trusted workspace.</p></div>
       <a className="text-button" href="#/services">All services <Icon name="arrow" size={16}/></a></div>
     <div className="service-link-grid">
       {!!tokens.length && <ServiceLink title="Buy exam PINs" description="Genuine WAEC, NECO, NABTEB & NBAIS tokens" icon="clipboard" href="#/pins"/>}
       {services.showChecking && <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>}
       {services.showJamb && <ServiceLink title="JAMB services" description="Results, admissions and candidate support" icon="briefcase" href="#/services/jamb"/>}
+      <ServiceLink title="NIN verification" description="NIN lookup and information services" icon="user" href="#/identity/nin"/>
+      <ServiceLink title="BVN verification" description="Request a BVN verification slip" icon="briefcase" href="#/identity/bvn"/>
       {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and everyday essentials" icon="layers" href="#/vtu"/>}
     </div>
   </section>;
@@ -95,11 +97,13 @@ export function ResultServicesPage({ parts, auth, onAuth }: { parts: string[]; a
     </section>
   </div>;
   return <div className="content-page services-page">
-    <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>All student services</h1><p>Exam tokens, result checking, JAMB support and VTU essentials — all in one place.</p></div>
+    <div className="page-title"><span className="eyebrow">STUDENT SERVICES</span><h1>All student services</h1><p>Exam tokens, result checking, JAMB support, separate NIN and BVN verification pages, and VTU essentials.</p></div>
     <div className="service-link-grid">
       {tokens.map(item => <ServiceLink key={item} title={item + ' result token'} description={displayNaira(services.tokens[item].displayPrice) || 'Token information'} icon="clipboard" board={item} href={tokenPath(item)}/>)}
       {services.showChecking && <ServiceLink title="Result checking" description="WAEC, NECO, NABTEB, JAMB & NBAIS" icon="search" href={checkPath()}/>}
       {services.showJamb && <ServiceLink title="JAMB services" description="Results, admissions and candidate support" icon="briefcase" href="#/services/jamb"/>}
+      <ServiceLink title="NIN verification" description="NIN lookup and information services" icon="user" href="#/identity/nin"/>
+      <ServiceLink title="BVN verification" description="Request a BVN verification slip" icon="briefcase" href="#/identity/bvn"/>
       {services.showVtu && <ServiceLink title="VTU services" description="Airtime, data and everyday essentials" icon="layers" href="#/vtu"/>}
     </div>
   </div>;

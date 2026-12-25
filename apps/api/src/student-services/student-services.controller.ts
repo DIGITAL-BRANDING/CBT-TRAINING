@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
@@ -41,6 +41,12 @@ export class StudentServicesController {
 
   @Post('orders/:id/refresh') @Auth()
   refresh(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.refresh(id, user.id).then(order => this.services.forStudent(order)); }
+
+  @Get('orders/:id/verification-slip') @Auth()
+  async verificationSlip(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const slip = await this.services.verificationSlipDownload(id, user.id);
+    return new StreamableFile(slip.buffer, { type: 'application/pdf', disposition: `attachment; filename="${slip.filename}"` });
+  }
 
   @Post('orders/:id/retry') @Auth()
   retry(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.services.retry(id, user.id).then(order => this.services.forStudent(order)); }

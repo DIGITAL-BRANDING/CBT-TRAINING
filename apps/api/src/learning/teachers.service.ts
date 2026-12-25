@@ -3,7 +3,7 @@ import { LessonRequest, LessonStatus, Prisma, TeacherProfile, TeacherStatus } fr
 import { PrismaService } from '../prisma/prisma.service';
 import { commissionKobo } from '../pricing/pricing';
 import { PricingService } from '../pricing/pricing.service';
-import { LessonActionDto, LessonRequestDto, TeacherProfileDto, TeacherReviewDto } from './dto';
+import { LessonActionDto, LessonRequestDto, TeacherAssessmentDto, TeacherProfileDto, TeacherReviewDto } from './dto';
 import { DOCUMENT_TYPES, removeFile, sendFile, storeFile, Upload } from './files';
 import { capture, credit, debit, refund } from './money';
 
@@ -37,6 +37,27 @@ export class TeachersService {
   async mine(userId: string) {
     const profile = await this.db.teacherProfile.findUnique({ where: { userId } });
     return { profile };
+  }
+
+  async assessmentHistory(userId: string) {
+    const profile = await this.db.teacherProfile.findUnique({ where: { userId }, select: { id: true } });
+    if (!profile) return [];
+    return this.db.teacherAssessment.findMany({ where: { profileId: profile.id }, orderBy: { createdAt: 'desc' }, take: 10 });
+  }
+
+  async submitAssessment(userId: string, dto: TeacherAssessmentDto) {
+    const profile = await this.db.teacherProfile.findUnique({ where: { userId } });
+    if (!profile) throw new BadRequestException('Complete your teacher profile before submitting a teaching assessment.');
+    const subject = profile.subjects.find(item => item.trim().toLowerCase() === dto.subject.trim().toLowerCase());
+    if (!subject) throw new BadRequestException('Choose a subject or course from your teacher profile.');
+    const level = profile.levels.find(item => item === dto.level);
+    if (!level) throw new BadRequestException('Choose a teaching level from your teacher profile.');
+    const pending = await this.db.teacherAssessment.count({ where: { profileId: profile.id, status: 'PENDING' } });
+    if (pending) throw new ConflictException('Your current teaching assessment is waiting for staff review.');
+    return this.db.teacherAssessment.create({ data: {
+      profileId: profile.id, subject, level, topic: dto.topic.trim(), learningGoals: dto.learningGoals.trim(),
+      lessonPlan: dto.lessonPlan.trim(), evaluationPlan: dto.evaluationPlan.trim(), inclusionPlan: dto.inclusionPlan.trim(),
+    } });
   }
 
   /** Any change to a public profile goes back to an administrator before students see it. */

@@ -113,12 +113,20 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
     {dashboard.showExams && <section className="page-section"><SectionHeading title="Choose an exam" description="Pick a board to begin a focused practice session."/>
       <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} onClick={() => onExam(code)}/>)}</div>
     </section>}
-    <section className="page-section"><SectionHeading title="Learning centre" description="Teachers, books, help with school tasks and education news."/>
+    <section className="page-section"><SectionHeading title="Study tools" description="Practice is above; use these tools to review questions and progress."/>
       <div className="vtu-grid">{[
-        { route: 'science-class', icon: 'flask', title: 'Science Class', text: 'Read Biology, Chemistry, Mathematics and Physics packs in your browser.' },
-        { route: 'help', icon: 'help', title: 'Student help desk', text: 'Get help checking results and completing applications.' },
+        { route: 'bank', icon: 'book', title: 'Question bank', text: 'Browse past questions by subject and year.' },
+        { route: 'science-class', icon: 'flask', title: 'Science Class', text: 'Read science objective packs in your browser.' },
+        { route: 'results', icon: 'chart', title: 'My results', text: 'Review completed and in-progress sessions.' },
+      ].map(item => <a className="panel vtu-card" key={item.route} href={'#/' + item.route}>
+        <span className="service-link-icon"><Icon name={item.icon} size={24}/></span><h2>{item.title}</h2><p>{item.text}</p>
+      </a>)}</div>
+    </section>
+    <section className="page-section"><SectionHeading title="Learning support" description="Find a teacher, books and practical help when you need it."/>
+      <div className="vtu-grid">{[
         { route: 'teachers', icon: 'user', title: 'Teachers', text: 'Book extra lessons or apply to teach.' },
         { route: 'library', icon: 'book', title: 'Books & novels', text: 'Read textbooks, study guides and novels.' },
+        { route: 'help', icon: 'help', title: 'Student help desk', text: 'Get help checking results and completing applications.' },
         { route: 'news', icon: 'flag', title: 'Education news', text: 'JAMB, WAEC, NECO, admission and scholarship updates.' },
       ].map(item => <a className="panel vtu-card" key={item.route} href={'#/' + item.route}>
         <span className="service-link-icon"><Icon name={item.icon} size={24}/></span><h2>{item.title}</h2><p>{item.text}</p>

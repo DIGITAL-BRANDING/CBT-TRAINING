@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { api } from './api';
 import { navigate } from './pages';
 import type { AuthState } from './types';
@@ -30,15 +30,12 @@ function TeacherRequests({ lessons }: { lessons: Lesson[] }) {
   </article>)}</div>;
 }
 
-function TeacherAssessment({ profile, onAssessment }: { profile: TeacherProfile; onAssessment?: (subject: string) => void }) {
-  const [subject, setSubject] = useState(profile.subjects[0] || '');
-  if (!profile.subjects.length) return null;
-  return <section className="role-section teacher-assessment"><div className="role-heading"><div><span className="eyebrow">TEACHER READINESS</span><h2>Take your subject assessment</h2><p>Choose one of your subjects or courses. We will open a timed CBT practice set so you can demonstrate your strength before your profile is reviewed.</p></div></div><div className="assessment-actions"><select value={subject} onChange={e => setSubject(e.target.value)} aria-label="Assessment subject">{profile.subjects.map(item => <option key={item}>{item}</option>)}</select><button className="button primary" disabled={!subject || !onAssessment} onClick={() => onAssessment?.(subject)}>Start assessment <Icon name="arrow" size={16}/></button></div><small className="control-help">Assessment questions come from the published question bank. You can retry a different subject from your dashboard.</small></section>;
-}
+type TeacherAssessmentSummary = { id: string; subject: string; level: string; topic: string; status: string; adminNote: string | null; createdAt: string };
 
-export function TeacherDashboard({ auth, onAuth, onAssessment }: { auth: AuthState | null; onAuth: () => void; onAssessment?: (subject: string) => void }) {
+export function TeacherDashboard({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
   const profile = useResource<{ profile: TeacherProfile | null }>(auth ? '/teachers/me' : null, auth?.token);
   const lessons = useResource<Lessons>(auth ? '/teachers/lessons' : null, auth?.token);
+  const assessments = useResource<TeacherAssessmentSummary[]>(auth ? '/teachers/assessments' : null, auth?.token);
   const teacherLessons = lessons.data?.asTeacher || [];
   const pending = teacherLessons.filter(item => item.status === 'REQUESTED').length;
   const active = teacherLessons.filter(item => ['ACCEPTED', 'PAID', 'DISPUTED'].includes(item.status)).length;
@@ -47,15 +44,19 @@ export function TeacherDashboard({ auth, onAuth, onAssessment }: { auth: AuthSta
   if (auth.user.role !== 'TEACHER') return <div className="content-page role-dashboard"><TitleBlock eyebrow="TEACHER WORKSPACE" title="Teacher dashboard" text="This workspace is available to teacher accounts."/><div className="panel role-empty"><Icon name="lock" size={22}/><div><strong>Teacher account required</strong><p>Choose Teacher when creating an account to manage lessons and students.</p></div></div></div>;
   return <div className="content-page role-dashboard">
     <TitleBlock eyebrow="TEACHER WORKSPACE" title="Your teaching dashboard" text="Connect with students, manage lesson requests and grow your teaching practice."/>
-    <Status error={profile.error || lessons.error}/>
+    <Status error={profile.error || lessons.error || assessments.error}/>
     <section className="role-hero"><div><span className="hero-tag"><Icon name="user" size={14}/> TEACH WITH KINDNESS ONE</span><h2>{profile.data?.profile?.headline || 'Build your teaching profile'}</h2><p>{profile.data?.profile ? 'Students can find you once your profile is reviewed and approved.' : 'Complete your educational profile so students can discover your subjects, experience and lesson format.'}</p></div><button className="button hero-button" onClick={() => navigate('teachers')}>{profile.data?.profile ? 'Manage profile' : 'Open teaching centre'} <Icon name="arrow" size={16}/></button></section>
     {!profile.data?.profile && <section className="role-section"><div className="role-heading"><div><span className="eyebrow">FIRST STEP</span><h2>Complete your teacher profile</h2><p>Add your teaching identity, educational field, subjects, contact details and lesson hours. Your application stays private until it is reviewed.</p></div></div><TeacherForm profile={null} token={auth.token} reload={profile.reload}/></section>}
-    {profile.data?.profile && <TeacherAssessment profile={profile.data.profile} onAssessment={onAssessment}/>}
     {profile.data?.profile?.status && <div className="role-status"><span>Profile status: <strong>{label(profile.data.profile.status)}</strong></span>{profile.data.profile.adminNote && <small>{profile.data.profile.adminNote}</small>}{!profile.data.profile.documentId && <small>Upload an ID or certificate before approval.</small>}</div>}
     <div className="role-metrics"><Metric icon="clipboard" value={pending} label="New requests" tone="violet"/><Metric icon="clock" value={active} label="Active lessons" tone="mint"/><Metric icon="chart" value={naira(earned)} label="Completed earnings" tone="peach"/></div>
+    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">TEACHING WORK</span><h2>Your teaching tools</h2><p>Manage your professional profile, lesson requests and separate teaching assessment.</p></div></div><div className="role-quick-grid">
+      <QuickLink href="#/teachers" icon="user" title="Teaching profile" text={profile.data?.profile ? 'Update subjects, schedule and contact details' : 'Complete your profile to be matched with learners'}/>
+      <QuickLink href="#/teacher-assessment" icon="book" title="Teaching assessment" text={assessments.data?.[0] ? label(assessments.data[0].status) + ' · ' + assessments.data[0].subject : 'Submit a lesson demonstration for staff review'}/>
+      <QuickLink href="#/teachers" icon="users" title="Lesson requests" text={pending + ' new · ' + active + ' active'}/>
+    </div></section>
     <section className="role-section"><div className="role-heading"><div><span className="eyebrow">STUDENT CONNECTIONS</span><h2>Lesson requests</h2><p>Review requests, accept suitable students and follow each lesson to completion.</p></div><a className="text-button" href="#/teachers">Open teaching centre <Icon name="arrow" size={16}/></a></div><TeacherRequests lessons={teacherLessons}/></section>
-    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">TEACHER SERVICES</span><h2>Use the full Kindness One platform</h2><p>Teachers can also practise, buy exam pins, request JAMB services and use VTU.</p></div></div><div className="role-quick-grid">
-      <QuickLink href="#/practice" icon="clipboard" title="Exam practice" text="Prepare by board, subject and year"/><QuickLink href="#/pins" icon="clipboard" title="Buy exam PINs" text="WAEC, NECO, NABTEB & NBAIS"/><QuickLink href="#/services/jamb" icon="briefcase" title="JAMB services" text="Candidate services and requests"/><QuickLink href="#/vtu" icon="layers" title="VTU services" text="Airtime and data"/><QuickLink href="#/wallet" icon="briefcase" title="Teacher wallet" text="View earnings and fund your account"/><QuickLink href="#/orders" icon="chart" title="Service orders" text="Track purchases and requests"/>
+    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">PERSONAL SERVICES</span><h2>Services and account</h2><p>Student exam practice stays separate from your teacher assessment. Your wallet and purchases are here.</p></div></div><div className="role-quick-grid">
+      <QuickLink href="#/practice" icon="clipboard" title="Personal exam practice" text="Practise by board, subject and year"/><QuickLink href="#/services" icon="layers" title="Exam and digital services" text="PINs, result checking, JAMB and VTU"/><QuickLink href="#/identity/nin" icon="user" title="NIN verification" text="NIN lookup and information services"/><QuickLink href="#/identity/bvn" icon="briefcase" title="BVN verification" text="Request a BVN verification slip"/><QuickLink href="#/wallet" icon="briefcase" title="Wallet" text="Fund your account and view lesson earnings"/><QuickLink href="#/orders" icon="chart" title="Orders" text="Track service purchases and requests"/>
     </div></section>
   </div>;
 }
@@ -71,10 +72,27 @@ export function AgentDashboard({ auth, onAuth }: { auth: AuthState | null; onAut
     <Status error={wallet.error || orders.error}/>
     <section className="role-hero agent"><div><span className="hero-tag"><Icon name="briefcase" size={14}/> RESELLER WORKSPACE</span><h2>Sell and manage essential student services.</h2><p>Fund your wallet, purchase exam tokens and place JAMB or VTU requests. More reseller tools can be added as your business grows.</p></div><button className="button hero-button" onClick={() => navigate('wallet')}>Open wallet <Icon name="arrow" size={16}/></button></section>
     <div className="role-metrics"><Metric icon="briefcase" value={wallet.data ? naira(wallet.data.balanceKobo) : '₦0.00'} label="Available balance" tone="violet"/><Metric icon="clipboard" value={orders.data?.length || 0} label="Total orders" tone="mint"/><Metric icon="clock" value={pending} label="Orders in progress" tone="peach"/></div>
-    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">BUSINESS SERVICES</span><h2>Start a service</h2><p>Choose what you want to sell or request for a customer.</p></div></div><div className="role-quick-grid">
-      <QuickLink href="#/pins" icon="clipboard" title="Exam PINs" text="Buy WAEC, NECO, NABTEB & NBAIS tokens"/><QuickLink href="#/services/check" icon="search" title="Result checking" text="Open supported result portals"/><QuickLink href="#/services/jamb" icon="briefcase" title="JAMB services" text="Submit candidate service requests"/><QuickLink href="#/vtu" icon="layers" title="VTU services" text="Airtime and data orders"/><QuickLink href="#/wallet" icon="briefcase" title="Fund wallet" text="Use your KatPay account numbers"/><QuickLink href="#/orders" icon="chart" title="Order history" text="Track fulfilment and provider status"/>
+    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">SELL SERVICES</span><h2>What do you need?</h2><p>Choose a service first, then review its status under Orders.</p></div></div><div className="role-quick-grid">
+      <QuickLink href="#/services" icon="layers" title="Exam and result services" text="PINs, tokens, result checking and JAMB"/><QuickLink href="#/vtu" icon="wifi" title="VTU" text="Airtime and data for your customers"/><QuickLink href="#/identity/nin" icon="user" title="NIN verification" text="NIN lookup and information services"/><QuickLink href="#/identity/bvn" icon="briefcase" title="BVN verification" text="Request a BVN verification slip"/>
     </div></section>
-    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">COMMERCE NOTE</span><h2>Built for responsible reselling</h2><p>Keep customer information private, confirm the correct exam board and review every provider status before delivering a service.</p></div></div></section>
+    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">MONEY & ACTIVITY</span><h2>Manage your account</h2><p>Fund your wallet, then follow each provider request.</p></div></div><div className="role-quick-grid">
+      <QuickLink href="#/wallet" icon="briefcase" title="Wallet" text="Use your KatPay account numbers"/><QuickLink href="#/orders" icon="chart" title="Orders" text="Track service status and references"/>
+    </div></section>
+  </div>;
+}
+
+export function FamilyDashboard({ auth, onAuth }: { auth: AuthState | null; onAuth: () => void }) {
+  if (!auth) return <div className="content-page role-dashboard"><TitleBlock eyebrow="FAMILY WORKSPACE" title="Parent and guardian dashboard" text="Find learning support and manage exam services for your family."/><SignInPrompt onAuth={onAuth}>Sign in to open your family workspace.</SignInPrompt></div>;
+  if (auth.user.role !== 'GUARDIAN') return <div className="content-page role-dashboard"><TitleBlock eyebrow="FAMILY WORKSPACE" title="Parent and guardian dashboard" text="This workspace is for parent and guardian accounts."/><div className="panel role-empty"><Icon name="lock" size={22}/><div><strong>Parent or guardian account required</strong><p>Choose Parent / Guardian when creating an account to use this workspace.</p></div></div></div>;
+  return <div className="content-page role-dashboard">
+    <TitleBlock eyebrow="PARENT / GUARDIAN" title="Family learning dashboard" text="Find a teacher, explore study resources and manage the exam services your learner needs."/>
+    <section className="role-hero family"><div><span className="hero-tag"><Icon name="users" size={14}/> FAMILY LEARNING</span><h2>Support learning in a few clear steps.</h2><p>Start with a teacher or study resource. Use the services area when you need exam tokens, result checking or JAMB support.</p></div><button className="button hero-button" onClick={() => navigate('teachers')}>Find a teacher <Icon name="arrow" size={16}/></button></section>
+    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">LEARNING SUPPORT</span><h2>Help your learner study</h2><p>Choose a learning resource or speak with a teacher.</p></div></div><div className="role-quick-grid">
+      <QuickLink href="#/teachers" icon="user" title="Find a teacher" text="Arrange extra lessons and exam preparation"/><QuickLink href="#/library" icon="book" title="Books and study guides" text="Browse education resources"/><QuickLink href="#/news" icon="flag" title="Education news" text="JAMB, WAEC, NECO and admissions"/><QuickLink href="#/help" icon="help" title="Student help desk" text="Get help with school services"/>
+    </div></section>
+    <section className="role-section"><div className="role-heading"><div><span className="eyebrow">EXAM & ACCOUNT SERVICES</span><h2>Manage exam needs</h2><p>All purchases and service requests appear in your order history.</p></div></div><div className="role-quick-grid">
+      <QuickLink href="#/services" icon="layers" title="Exam services" text="Buy PINs, check results or request JAMB services"/><QuickLink href="#/identity/nin" icon="user" title="NIN verification" text="NIN lookup and information services"/><QuickLink href="#/identity/bvn" icon="briefcase" title="BVN verification" text="Request a BVN verification slip"/><QuickLink href="#/wallet" icon="briefcase" title="Wallet" text="Fund your account and pay for services"/><QuickLink href="#/orders" icon="chart" title="Orders" text="Review requests and their status"/>
+    </div></section>
   </div>;
 }
 

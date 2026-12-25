@@ -13,6 +13,7 @@ export const WRITABLE: Record<string, string[]> = {
   NewsPost: ['title', 'category', 'summary', 'body', 'sourceName', 'sourceUrl', 'published', 'publishedAt'],
   Book: ['title', 'author', 'description', 'category', 'priceKobo', 'published'],
   AssistService: ['title', 'description', 'priceKobo', 'active', 'sort'],
+  TeacherAssessment: ['status', 'adminNote'],
 };
 const CREATABLE = ['NewsPost'];
 const DELETABLE = ['NewsPost'];

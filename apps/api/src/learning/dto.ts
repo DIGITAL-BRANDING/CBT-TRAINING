@@ -63,6 +63,15 @@ export class TeacherReviewDto {
   @IsIn(['APPROVED', 'REJECTED', 'SUSPENDED']) status: 'APPROVED' | 'REJECTED' | 'SUSPENDED';
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
+export class TeacherAssessmentDto {
+  @IsString() @Length(2, 50) subject: string;
+  @IsString() @IsIn(['PRIMARY', 'JSS', 'SSS', 'TERTIARY', 'JAMB', 'OTHER']) level: string;
+  @IsString() @Length(3, 120) topic: string;
+  @IsString() @Length(20, 1500) learningGoals: string;
+  @IsString() @Length(80, 4000) lessonPlan: string;
+  @IsString() @Length(30, 2000) evaluationPlan: string;
+  @IsString() @Length(30, 1500) inclusionPlan: string;
+}
 export class LessonActionDto {
   @IsIn(['ACCEPT', 'DECLINE', 'CANCEL', 'PAY', 'CONFIRM', 'REFUND', 'DISPUTE'])
   action: 'ACCEPT' | 'DECLINE' | 'CANCEL' | 'PAY' | 'CONFIRM' | 'REFUND' | 'DISPUTE';
