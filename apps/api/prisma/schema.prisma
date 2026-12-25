@@ -253,6 +253,7 @@ enum ServiceOrderKind {
   DATA
   JAMB
   PIN
+  IDENTITY
 }
 
 enum ServiceOrderStatus {
@@ -275,6 +276,7 @@ enum CommerceProductKind {
   DATA
   EXAM_PIN
   JAMB_SERVICE
+  IDENTITY_VERIFICATION
   WALLET_FUNDING
   PAYOUT
   QUESTION_CONTENT

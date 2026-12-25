@@ -9,7 +9,7 @@ import './service-directory.css';
 
 type Network = 'MTN' | 'GLO' | 'AIRTEL' | '9MOBILE';
 type Plan = { id: string; name: string; price: number | null };
-type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; providerData?: { data?: unknown } | null };
+type Order = { id: string; kind: 'AIRTIME' | 'DATA' | 'JAMB' | 'PIN' | 'IDENTITY'; status: string; details: Record<string, string | number | null>; createdAt: string; providerReference?: string | null; providerData?: { data?: unknown } | null };
 type ResultPinPrice = { examType: string; label: string; unitPrice: number; inStock: number; isActive: boolean };
 const networks: Network[] = ['MTN', 'GLO', 'AIRTEL', '9MOBILE'];
 const jambOptions = [
@@ -194,16 +194,38 @@ export function ServiceOrdersPage({ auth, onAuth }: { auth: AuthState | null; on
   }
   useEffect(() => { void refresh(); const listener = () => { void refresh(); }; window.addEventListener('kindness-service-orders', listener); return () => window.removeEventListener('kindness-service-orders', listener); }, [auth?.token]);
   if (!auth) return <div className="content-page directory-page"><h1>My service orders</h1><section className="panel service-detail"><p>Sign in to see your orders.</p><button className="button primary" onClick={onAuth}>Sign in</button></section></div>;
-  return <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>My service orders</h1><p>Track airtime, data and JAMB service requests.</p></div>
+  return <div className="content-page directory-page"><div className="page-title"><span className="eyebrow">ACCOUNT</span><h1>My service orders</h1><p>Track airtime, data, exam PINs, identity checks and JAMB requests.</p></div>
     {error && <p className="error" role="alert">{error}</p>}
     {loading && !orders.length ? <p className="notice">Loading service orders…</p> : !orders.length ? <div className="panel service-detail"><h2>No service orders yet</h2><p>Your VTU and JAMB requests will appear here.</p></div> :
-      <div className="order-list">{orders.map(order => <article className="panel service-order" key={order.id}><div><span className="eyebrow">{order.kind}</span><h2>{String(order.details.planName || order.details.service || order.details.network || order.kind)}</h2>
-        <p>{order.kind === 'JAMB' ? String(order.details.registrationNumber) : String(order.details.phone || '')}</p><small>{new Date(order.createdAt).toLocaleString()}</small></div>
+      <div className="order-list">{orders.map(order => <article className="panel service-order" key={order.id}><div><span className="eyebrow">{order.kind}</span><h2>{String(order.details.label || order.details.planName || order.details.service || order.details.network || order.kind)}</h2>
+        <p>{order.kind === 'JAMB' ? String(order.details.registrationNumber) : order.kind === 'IDENTITY' ? String(order.details.identifierMasked || '') : String(order.details.phone || '')}</p><small>{new Date(order.createdAt).toLocaleString()}</small></div>
         <div className="order-status"><strong>{order.status.replaceAll('_', ' ')}</strong>{order.status === 'REVIEW' && !order.providerReference
           ? <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/retry', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Retry request</button>
           : ['PENDING', 'REVIEW'].includes(order.status) && <button className="text-button" onClick={() => { void api('/student-services/orders/' + order.id + '/refresh', { token: auth.token, method: 'POST' }).then(refresh).catch(e => setError(messageOf(e))); }}>Refresh status</button>}</div>
         {order.kind === 'PIN' && order.providerData && <details className="pin-receipt"><summary>View purchased PIN details</summary><pre>{JSON.stringify(order.providerData.data ?? order.providerData, null, 2)}</pre></details>}
+        {order.kind === 'IDENTITY' && order.providerData && <IdentityReceipt data={order.providerData}/>}
       </article>)}</div>}
     <button className="button secondary" disabled={loading} onClick={() => { void refresh(); }}>Refresh orders</button>
   </div>;
+}
+
+function IdentityReceipt({ data }: { data: NonNullable<Order['providerData']> }) {
+  const provider = data as Record<string, unknown>;
+  const result = (provider.data && typeof provider.data === 'object' ? provider.data : provider) as Record<string, unknown>;
+  const pdf = typeof result.pdf_base64 === 'string' ? result.pdf_base64 : typeof result.pdfBase64 === 'string' ? result.pdfBase64 : '';
+  function openPdf() {
+    try {
+      const encoded = pdf.replace(/^data:application\/pdf;base64,/, '');
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch { /* The JSON result remains available below if the provider PDF is malformed. */ }
+  }
+  return <details className="pin-receipt identity-receipt"><summary>View verification result</summary>
+    {pdf && <button className="button secondary" type="button" onClick={openPdf}>Open result PDF <Icon name="arrow" size={15}/></button>}
+    <pre>{JSON.stringify({ ...result, pdf_base64: pdf ? '[PDF available above]' : result.pdf_base64 }, null, 2)}</pre>
+  </details>;
 }

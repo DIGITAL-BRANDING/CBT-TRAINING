@@ -12,6 +12,7 @@ import { ResultServicesPage } from './ResultServices';
 import { AdminWorkspace } from './ControlPanel';
 import { usePortalContent } from './PortalProvider';
 import { ExamPinsPage, ServiceOrdersPage, VtuPage } from './ServiceDirectory';
+import { IdentityServicesPage } from './IdentityServices';
 import { WalletPage } from './Wallet';
 import { AgentDashboard, TeacherDashboard } from './RoleDashboards';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -38,6 +39,7 @@ const links = [
   { route: 'pins', label: 'Buy exam PINs', icon: 'clipboard' },
   { route: 'services/check', label: 'Result checking', icon: 'search' },
   { route: 'services/jamb', label: 'JAMB services', icon: 'briefcase' },
+  { route: 'identity', label: 'NIN & BVN verification', icon: 'user' },
   { route: 'vtu', label: 'VTU services', icon: 'layers' },
   { route: 'wallet', label: 'Wallet', icon: 'briefcase' },
   { route: 'orders', label: 'My service orders', icon: 'clipboard' },
@@ -46,7 +48,7 @@ const navigationGroups = [
   { label: 'Overview', routes: ['overview'] },
   { label: 'Exam workspace', routes: ['practice', 'bank', 'science-class', 'results'] },
   { label: 'Learning centre', routes: ['help', 'teachers', 'library', 'news'] },
-  { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu', 'services'] },
+  { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'identity', 'vtu', 'services'] },
   { label: 'Account', routes: ['wallet', 'orders'] },
 ];
 function dashboardForRole(role?: string) {
@@ -57,12 +59,12 @@ function navigationForRole(role?: string) {
     { label: 'Overview', routes: ['teacher-dashboard'] },
     { label: 'Teaching', routes: ['teachers'] },
     { label: 'Exam workspace', routes: ['practice', 'bank', 'results'] },
-    { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'vtu'] },
+    { label: 'Services', routes: ['pins', 'services/check', 'services/jamb', 'identity', 'vtu'] },
     { label: 'Account', routes: ['wallet', 'orders'] },
   ];
   if (role === 'AGENT') return [
     { label: 'Overview', routes: ['agent-dashboard'] },
-    { label: 'Commerce', routes: ['pins', 'services/check', 'services/jamb', 'vtu'] },
+    { label: 'Commerce', routes: ['pins', 'services/check', 'services/jamb', 'identity', 'vtu'] },
     { label: 'Account', routes: ['wallet', 'orders'] },
   ];
   return navigationGroups;
@@ -201,6 +203,7 @@ export default function App() {
   else if (section === 'news') content = <NewsPage/>;
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
+  else if (section === 'identity') content = <IdentityServicesPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'orders') content = <ServiceOrdersPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'teacher-dashboard') content = <TeacherDashboard auth={auth} onAuth={openAuth} onAssessment={subjectName => {
     const wanted = subjectName.trim().toLowerCase();

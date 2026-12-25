@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import { Prisma, ProviderTransactionStatus, ServiceOrder, ServiceOrderKind, ServiceOrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { ExamType, JambService, KtechService, Network, transactionInfo } from './ktech.service';
+import { ExamType, IdentityPayload, IdentityServiceCode, JambService, KtechApiError, KtechService, Network, transactionInfo } from './ktech.service';
 import { CreateServiceOrderDto } from './student-services.dto';
 import { WalletService } from '../wallet/wallet.service';
 import { PricingService } from '../pricing/pricing.service';
@@ -9,6 +10,37 @@ import { airtimeCharge, dataCharge, pinCharge } from '../pricing/pricing';
 import { CommerceService } from '../commerce/commerce.service';
 
 type Details = Record<string, string | number | null>;
+
+function identityKey() {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) throw new ServiceUnavailableException('Identity order encryption is not configured.');
+  return createHash('sha256').update('kindness-one:identity-order:v1:' + secret).digest();
+}
+function protectJson(payload: unknown) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', identityKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  return ['v1', iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), encrypted.toString('base64url')].join('.');
+}
+function revealJson(value: unknown): unknown {
+  if (typeof value !== 'string') throw new ServiceUnavailableException('This identity order cannot be retried safely.');
+  const [version, iv, tag, ciphertext] = value.split('.');
+  if (version !== 'v1' || !iv || !tag || !ciphertext) throw new ServiceUnavailableException('This identity order cannot be retried safely.');
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', identityKey(), Buffer.from(iv, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+    return JSON.parse(Buffer.concat([decipher.update(Buffer.from(ciphertext, 'base64url')), decipher.final()]).toString('utf8')) as unknown;
+  } catch { throw new ServiceUnavailableException('This identity order cannot be decrypted with the current application secret.'); }
+}
+function protectIdentity(payload: IdentityPayload) { return protectJson(payload); }
+function revealIdentity(value: unknown): IdentityPayload { return revealJson(value) as IdentityPayload; }
+
+function safeProviderResult(value: unknown) {
+  const root = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const data = root.data && typeof root.data === 'object' ? root.data as Record<string, unknown> : {};
+  const reference = data.reference ?? data.request_reference ?? data.request_ref ?? root.reference;
+  return { status: root.status, message: root.message, data: typeof reference === 'string' ? { reference } : {} };
+}
 
 @Injectable()
 export class StudentServicesService {
@@ -29,6 +61,43 @@ export class StudentServicesService {
     return { configured: this.ktech.configured, fulfilmentEnabled: this.ktech.fulfilmentEnabled, examPins: this.ktech.configured, electricity: false };
   }
 
+  identityServices() {
+    if (!this.ktech.configured) return { configured: false, services: [] };
+    return { configured: true, services: this.ktech.identityServices() };
+  }
+
+  private identityPayload(dto: CreateServiceOrderDto): IdentityPayload {
+    const service = dto.identityService;
+    if (!service) throw new BadRequestException('Choose a NIN or BVN verification service.');
+    const input = service === 'NIN_BY_DEMOGRAPHIC' ? 'demographic'
+      : service.startsWith('BVN_') ? 'bvn'
+      : service.includes('_BY_PHONE') ? 'phone' : 'nin';
+    if (input === 'nin') {
+      if (!dto.nin) throw new BadRequestException('Enter the 11-digit NIN number.');
+      return { nin: dto.nin };
+    }
+    if (input === 'phone') {
+      if (!dto.identityPhone) throw new BadRequestException('Enter the phone number registered to the NIN.');
+      return { phone: dto.identityPhone };
+    }
+    if (input === 'bvn') {
+      if (!dto.bvn) throw new BadRequestException('Enter the 11-digit BVN number.');
+      return { bvn: dto.bvn };
+    }
+    const parsedDob = dto.dob ? new Date(dto.dob + 'T00:00:00.000Z') : null;
+    if (!dto.firstName?.trim() || !dto.lastName?.trim() || !dto.dob || !parsedDob || Number.isNaN(parsedDob.getTime()) || parsedDob.toISOString().slice(0, 10) !== dto.dob) {
+      throw new BadRequestException('First name, last name and a valid date of birth are required for demographic verification.');
+    }
+    return { firstName: dto.firstName.trim(), lastName: dto.lastName.trim(), dob: dto.dob, ...(dto.gender ? { gender: dto.gender } : {}) };
+  }
+
+  private maskedIdentifier(payload: IdentityPayload) {
+    if (payload.nin) return 'NIN ending ' + payload.nin.slice(-4);
+    if (payload.bvn) return 'BVN ending ' + payload.bvn.slice(-4);
+    if (payload.phone) return 'Phone ending ' + payload.phone.slice(-4);
+    return 'Demographic details';
+  }
+
   private async details(dto: CreateServiceOrderDto): Promise<Details> {
     if (dto.kind === 'AIRTIME') {
       if (!dto.network || !dto.phone || !dto.amount) throw new BadRequestException('Network, phone and amount are required.');
@@ -47,6 +116,13 @@ export class StudentServicesService {
       if (!item || !item.isActive || item.inStock < dto.quantity) throw new BadRequestException('This result token is unavailable or out of stock.');
       const unitPrice = pinCharge(item.unitPrice, await this.pricing.get());
       return { examType: dto.examType, label: item.label, quantity: dto.quantity, unitPrice, supplierUnitPrice: item.unitPrice, service: item.service, chargeNaira: unitPrice * dto.quantity };
+    }
+    if (dto.kind === 'IDENTITY') {
+      if (!dto.identityService) throw new BadRequestException('Choose a NIN or BVN verification service.');
+      const product = this.ktech.identityProduct(dto.identityService);
+      const payload = this.identityPayload(dto);
+      return { service: product.code, identityService: product.code, label: product.label, identifierMasked: this.maskedIdentifier(payload),
+        identityPayloadEncrypted: protectIdentity(payload), chargeNaira: product.priceNaira };
     }
     if (!dto.service || !dto.registrationNumber || !dto.candidateFullName?.trim() || !dto.examYear) {
       throw new BadRequestException('JAMB service, registration number, candidate name and exam year are required.');
@@ -87,6 +163,7 @@ export class StudentServicesService {
     const same = order.kind === dto.kind && (dto.kind === 'JAMB'
       ? d.service === dto.service && d.registrationNumber === dto.registrationNumber?.toUpperCase() && d.candidateFullName === dto.candidateFullName?.trim() && d.examYear === dto.examYear
       : dto.kind === 'PIN' ? d.examType === dto.examType && d.quantity === dto.quantity
+      : dto.kind === 'IDENTITY' ? d.identityService === dto.identityService && JSON.stringify(revealIdentity(d.identityPayloadEncrypted)) === JSON.stringify(this.identityPayload(dto))
       : d.network === dto.network && d.phone === dto.phone && (dto.kind === 'DATA' ? d.planId === dto.planId : d.amount === dto.amount));
     if (!same) throw new ConflictException('This request ID was already used for a different order.');
     return order;
@@ -95,10 +172,20 @@ export class StudentServicesService {
   mine(userId: string) {
     return this.db.serviceOrder.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50 });
   }
+  forStudent(order: ServiceOrder) {
+    const { supplierPrice, supplierUnitPrice, identityPayloadEncrypted, ...details } = (order.details || {}) as Record<string, unknown>;
+    let providerData: Prisma.JsonValue | null = order.providerData;
+    const stored = providerData && typeof providerData === 'object' && !Array.isArray(providerData) ? providerData as Record<string, Prisma.JsonValue> : null;
+    if (order.kind === 'IDENTITY' && typeof stored?.encryptedIdentityResult === 'string') {
+      providerData = revealJson(stored.encryptedIdentityResult) as Prisma.JsonValue;
+    }
+    return { ...order, details, providerData };
+  }
   async all() {
     const orders = await this.db.serviceOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { user: { select: { name: true, email: true, phone: true } } } });
-    // providerData holds the PINs a student paid for; staff do not need them to follow an order.
-    return orders.map(({ providerData, ...order }) => order);
+    // Keep purchased credentials and identity payloads out of the staff list response.
+    return orders.map(({ providerData, ...order }) => ({ ...order,
+      details: Object.fromEntries(Object.entries((order.details || {}) as Details).filter(([key]) => key !== 'identityPayloadEncrypted')) }));
   }
   private async order(id: string, userId?: string) {
     const order = await this.db.serviceOrder.findFirst({ where: { id, ...(userId ? { userId } : {}) } });
@@ -117,8 +204,11 @@ export class StudentServicesService {
       throw error;
     }
     const providerKey = 'KTECH:' + order.id;
+    const auditDetails = order.kind === 'IDENTITY'
+      ? { service: d.identityService, label: d.label, identifierMasked: d.identifierMasked, chargeNaira: d.chargeNaira }
+      : d;
     await this.commerce.begin({ provider: 'KTECH', productCode: this.productCode(order.kind), idempotencyKey: providerKey,
-      serviceOrderId: order.id, request: { kind: order.kind, details: d } });
+      serviceOrderId: order.id, request: { kind: order.kind, details: auditDetails } });
     await this.commerce.updateTransaction(providerKey, { status: ProviderTransactionStatus.SUBMITTED });
     try {
       const response = order.kind === 'PIN'
@@ -127,17 +217,24 @@ export class StudentServicesService {
         ? await this.ktech.purchaseData(order.id, d.network as Network, d.planId as string, d.phone as string)
         : order.kind === 'AIRTIME'
           ? await this.ktech.purchaseAirtime(order.id, d.network as Network, d.phone as string, d.amount as number)
-          : await this.ktech.submitJamb(order.id, d.service as JambService, d.registrationNumber as string, d.candidateFullName as string, d.examYear as number);
-      const info = transactionInfo(response, order.kind === 'JAMB');
+          : order.kind === 'IDENTITY'
+            ? await this.ktech.purchaseIdentity(order.id, d.identityService as IdentityServiceCode, revealIdentity(d.identityPayloadEncrypted))
+            : await this.ktech.submitJamb(order.id, d.service as JambService, d.registrationNumber as string, d.candidateFullName as string, d.examYear as number);
+      const info = transactionInfo(response, order.kind === 'JAMB', order.kind === 'IDENTITY');
       await this.commerce.updateTransaction(providerKey, {
         status: info.status === 'COMPLETED' ? ProviderTransactionStatus.COMPLETED : info.status === 'DECLINED' ? ProviderTransactionStatus.FAILED : info.status === 'PENDING' ? ProviderTransactionStatus.PENDING : ProviderTransactionStatus.REVIEW,
-        providerStatus: info.providerStatus, externalReference: info.reference, response,
+        providerStatus: info.providerStatus, externalReference: info.reference, response: order.kind === 'IDENTITY' ? safeProviderResult(response) : response,
       });
-      if (info.status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, response);
-      else if (info.status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, response);
+      if (info.status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, order.kind === 'IDENTITY' ? safeProviderResult(response) : response);
+      else if (info.status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, order.kind === 'IDENTITY' ? safeProviderResult(response) : response);
       return await this.db.serviceOrder.update({ where: { id: order.id }, data: { status: info.status, providerReference: info.reference, providerStatus: info.providerStatus,
-        ...(order.kind === 'PIN' ? { providerData: response as Prisma.InputJsonValue } : {}) } });
+        ...(order.kind === 'PIN' ? { providerData: response as Prisma.InputJsonValue } : order.kind === 'IDENTITY' ? { providerData: { encryptedIdentityResult: protectJson(response) } as Prisma.InputJsonValue } : {}) } });
     } catch (error) {
+      if (order.kind === 'IDENTITY' && error instanceof KtechApiError && error.status >= 400 && error.status < 500) {
+        await this.commerce.updateTransaction(providerKey, { status: ProviderTransactionStatus.FAILED, providerStatus: String(error.status), errorMessage: 'K-Tech rejected this verification request.' });
+        await this.wallet.settleServiceOrder(order.id, false, { status: 'rejected', httpStatus: error.status });
+        return this.db.serviceOrder.update({ where: { id: order.id }, data: { status: 'DECLINED', providerStatus: String(error.status) } });
+      }
       // An interrupted response can still mean the provider accepted the order.
       await this.commerce.updateTransaction(providerKey, { status: ProviderTransactionStatus.REVIEW, errorMessage: (error as Error).message });
       return this.db.serviceOrder.update({ where: { id: order.id }, data: { status: 'REVIEW' } });
@@ -148,6 +245,7 @@ export class StudentServicesService {
     if (kind === ServiceOrderKind.AIRTIME) return 'AIRTIME';
     if (kind === ServiceOrderKind.DATA) return 'DATA';
     if (kind === ServiceOrderKind.PIN) return 'EXAM_PIN';
+    if (kind === ServiceOrderKind.IDENTITY) return 'IDENTITY_VERIFICATION';
     return 'JAMB_SERVICE';
   }
 
@@ -160,19 +258,22 @@ export class StudentServicesService {
   async refresh(id: string, userId?: string) {
     const order = await this.order(id, userId);
     if (!order.providerReference || !['PENDING', 'REVIEW'].includes(order.status)) return order;
-    const response = order.kind === 'JAMB' ? await this.ktech.jambRequest(order.providerReference) : await this.ktech.transaction(order.providerReference);
-    const info = transactionInfo(response, order.kind === 'JAMB');
+    const response = order.kind === 'JAMB' ? await this.ktech.jambRequest(order.providerReference)
+      : order.kind === 'IDENTITY' ? await this.ktech.verificationSlip(order.providerReference)
+      : await this.ktech.transaction(order.providerReference);
+    const info = transactionInfo(response, order.kind === 'JAMB', order.kind === 'IDENTITY');
     await this.commerce.updateTransaction('KTECH:' + order.id, {
       status: info.status === 'COMPLETED' ? ProviderTransactionStatus.COMPLETED : info.status === 'DECLINED' ? ProviderTransactionStatus.FAILED : info.status === 'PENDING' ? ProviderTransactionStatus.PENDING : ProviderTransactionStatus.REVIEW,
-      providerStatus: info.providerStatus, externalReference: info.reference, response,
+      providerStatus: info.providerStatus, externalReference: info.reference, response: order.kind === 'IDENTITY' ? safeProviderResult(response) : response,
     });
     // Retain the original reference when the status response omits it.
     const status: ServiceOrderStatus = info.status === 'REVIEW' ? order.status : info.status;
     // The held money moves with the order: refunded when the supplier declines, kept when it delivers.
     // Settle first, so a failure here leaves the order open and the student can check it again.
-    if (status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, response);
-    else if (status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, response);
-    return this.db.serviceOrder.update({ where: { id }, data: { status, providerStatus: info.providerStatus || order.providerStatus } });
+    if (status === 'DECLINED') await this.wallet.settleServiceOrder(order.id, false, order.kind === 'IDENTITY' ? safeProviderResult(response) : response);
+    else if (status === 'COMPLETED') await this.wallet.settleServiceOrder(order.id, true, order.kind === 'IDENTITY' ? safeProviderResult(response) : response);
+    return this.db.serviceOrder.update({ where: { id }, data: { status, providerStatus: info.providerStatus || order.providerStatus,
+      ...(order.kind === 'IDENTITY' && status === 'COMPLETED' ? { providerData: { encryptedIdentityResult: protectJson(response) } as Prisma.InputJsonValue } : {}) } });
   }
 
 }
