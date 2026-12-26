@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AssistService } from '../learning/assist.service';
 import { NewsService } from '../learning/news.service';
+import { LibraryService } from '../learning/library.service';
 import { sendFile } from '../learning/files';
 import { TeachersService } from '../learning/teachers.service';
 import { PricingDto } from '../pricing/pricing.dto';
@@ -20,6 +21,8 @@ import { AlocService } from '../aloc/aloc.service';
 import { ImportService } from '../import/import.service';
 import { TEMPLATE_CSV } from '../import/import.template';
 import { PERMISSIONS } from '../common/permissions';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PublishNotificationDto } from '../notifications/notification.dto';
 
 export const ADMIN_PATH = '/admin';
 
@@ -39,6 +42,7 @@ export async function mountAdminPanel(app: INestApplication) {
 
   const db = app.get(PrismaService);
   const pricing = app.get(PricingService, { strict: false });
+  const notifications = app.get(NotificationsService, { strict: false });
   const componentLoader = new ComponentLoader();
   const components = registerComponents(componentLoader);
 
@@ -52,7 +56,7 @@ export async function mountAdminPanel(app: INestApplication) {
       language: 'en',
       translations: { en: {
         components: { Login: { welcomeHeader: 'Kindness One', welcomeMessage: 'Staff sign in. Manage students, teachers, content and services.' } },
-        pages: { 'profit-pricing': 'Service pricing', reports: 'Operational reports', 'aloc-import': 'ALOC question import', 'question-import': 'Question file import' },
+        pages: { 'profit-pricing': 'Service pricing', reports: 'Operational reports', 'aloc-import': 'ALOC question import', 'question-import': 'Question file import', 'system-updates': 'System updates' },
         properties: { priceKobo: 'Price', feeKobo: 'Fee per lesson', totalKobo: 'Total', commissionKobo: 'Commission', balanceKobo: 'Balance', amountKobo: 'Amount', paidKobo: 'Paid' },
       } },
     },
@@ -82,6 +86,21 @@ export async function mountAdminPanel(app: INestApplication) {
         component: components.Reports,
         icon: 'BarChart2',
         handler: async (_request: unknown, _response: unknown, context: any) => operationalReports(db, context.currentAdmin.role),
+      },
+      'system-updates': {
+        component: components.Updates,
+        icon: 'Bell',
+        handler: async (request: any, _response: unknown, context: any) => {
+          const role = context.currentAdmin?.role;
+          if (role !== 'ADMIN' && role !== 'EDITOR') return { error: 'Staff access is required.' };
+          if (request.method !== 'post') return { items: await notifications.listRecent() };
+          const payload = request.payload || {};
+          const dto = plainToInstance(PublishNotificationDto, payload);
+          const problems = await validate(dto, { whitelist: true });
+          if (problems.length) return { error: problems.flatMap(problem => Object.values(problem.constraints || {})).join('. ') || 'Check the announcement and try again.' };
+          await notifications.publish(dto, context.currentAdmin.id);
+          return { items: await notifications.listRecent(), saved: true };
+        },
       },
       'aloc-import': {
         component: components.Aloc,
@@ -143,6 +162,7 @@ export async function mountAdminPanel(app: INestApplication) {
       teachers: app.get(TeachersService, { strict: false }),
       assist: app.get(AssistService, { strict: false }),
       news: app.get(NewsService, { strict: false }),
+      library: app.get(LibraryService, { strict: false }),
     }),
   });
 

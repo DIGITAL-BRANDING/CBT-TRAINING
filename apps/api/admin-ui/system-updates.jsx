@@ -1,0 +1,53 @@
+import React, { useEffect, useState } from 'react';
+import { ApiClient } from 'adminjs';
+import { Box, H2, H4, Text, Button, Loader, MessageBox } from '@adminjs/design-system';
+
+const kinds = [
+  ['UPDATE', 'Platform update'], ['NEWS', 'Education news'], ['BOOK', 'New learning resource'],
+  ['QUESTIONS', 'New CBT questions'], ['SERVICE', 'Service update'],
+];
+
+export default function SystemUpdatesPage() {
+  const [items, setItems] = useState(null);
+  const [title, setTitle] = useState('');
+  const [message, setMessage] = useState('');
+  const [kind, setKind] = useState('UPDATE');
+  const [href, setHref] = useState('#/overview');
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const client = new ApiClient();
+
+  useEffect(() => { client.getPage({ pageName: 'system-updates' }).then(response => setItems(response.data.items || [])).catch(() => setNotice({ type: 'error', text: 'Could not load recent updates. Refresh the page.' })); }, []);
+
+  async function publish(event) {
+    event.preventDefault(); setBusy(true); setNotice(null);
+    try {
+      const response = await client.postPage({ pageName: 'system-updates', data: { title, message, kind, href } });
+      const data = response.data;
+      if (data.error) { setNotice({ type: 'error', text: data.error }); return; }
+      setItems(data.items || []); setTitle(''); setMessage(''); setNotice({ type: 'success', text: 'Update published. It will appear in users’ notification inbox and as a popup.' });
+    } catch { setNotice({ type: 'error', text: 'The update could not be published. Please retry.' }); }
+    finally { setBusy(false); }
+  }
+
+  return <Box p="xl">
+    <H2>System updates</H2>
+    <Text mb="xl" color="grey60">Publish a short in-app announcement. Signed-in users receive it in their inbox and see one popup on their next active visit.</Text>
+    {notice && <MessageBox mb="lg" variant={notice.type === 'error' ? 'danger' : 'success'} message={notice.text}/>}
+    <Box as="form" variant="container" onSubmit={publish}>
+      <H4>New announcement</H4>
+      <Box mb="lg"><label htmlFor="update-title">Title</label><input id="update-title" required minLength={4} maxLength={100} value={title} onChange={event => setTitle(event.target.value)} style={{ display: 'block', width: '100%', padding: 10, marginTop: 6 }}/></Box>
+      <Box mb="lg"><label htmlFor="update-message">Message</label><textarea id="update-message" required minLength={8} maxLength={400} rows={4} value={message} onChange={event => setMessage(event.target.value)} style={{ display: 'block', width: '100%', padding: 10, marginTop: 6, resize: 'vertical' }}/></Box>
+      <Box mb="lg" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 16 }}>
+        <label>Type<select value={kind} onChange={event => setKind(event.target.value)} style={{ display: 'block', width: '100%', padding: 10, marginTop: 6 }}>{kinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Destination<select value={href} onChange={event => setHref(event.target.value)} style={{ display: 'block', width: '100%', padding: 10, marginTop: 6}}>{[
+          ['#/overview', 'Dashboard'], ['#/news', 'Education news'], ['#/practice', 'CBT Practice'], ['#/library', 'Books and learning'], ['#/services', 'Services'], ['#/wallet', 'Wallet'],
+        ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      </Box>
+      <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Publishing…' : 'Publish update'}</Button>
+    </Box>
+    <Box mt="xl" variant="container"><H4>Recent announcements</H4>{items === null ? <Loader/> : !items.length ? <Text color="grey60">No announcements have been published yet.</Text> : items.map(item => <Box key={item.id} p="default" style={{ borderTop: '1px solid #e5e7eb' }}>
+      <Text fontWeight="bold">{item.title} <small style={{ color: '#777' }}>· {item.kind}</small></Text><Text mt="sm">{item.message}</Text><Text mt="sm" color="grey60">{new Date(item.createdAt).toLocaleString()}</Text>
+    </Box>)}</Box>
+  </Box>;
+}

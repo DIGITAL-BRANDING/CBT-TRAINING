@@ -52,6 +52,8 @@ export default function Dashboard() {
     </Grid>
     <H4>Question bank</H4>
     <Grid><Card label="Import JAMB, WAEC or NECO questions" value="CSV / XLSX" href="/admin/pages/question-import"/></Grid>
+    <H4>Student announcements</H4>
+    <Grid><Card label="Publish an in-app update or popup" value="Open notifications" href="/admin/pages/system-updates"/></Grid>
     {isAdmin && <><H4>Admin tools</H4><Grid><Card label="Manage prices for all services" value="Open service pricing" href="/admin/pages/profit-pricing"/></Grid></>}
     {isAdmin && <Box style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
       <Box variant="container">

@@ -4,6 +4,7 @@ import { EducationNewsStatus, NewsCategory, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EducationNewsDraftDto, EducationNewsEditDto, EducationNewsIntakeDto } from './dto';
 import { prepareNewsDraft } from './news-ingestion';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const categories = Object.values(NewsCategory);
 const statuses = Object.values(EducationNewsStatus);
@@ -23,7 +24,7 @@ function checkedSourceUrl(value?: string | null) {
 
 @Injectable()
 export class NewsService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly notifications: NotificationsService) {}
 
   list(category?: string, search?: string, pageValue?: string, limitValue?: string) {
     if (category && !categories.includes(category as NewsCategory)) throw new BadRequestException('Choose a valid news category.');
@@ -114,11 +115,17 @@ export class NewsService {
       throw new BadRequestException('This draft is expired. Extend its expiry before publishing.');
     }
     const repairedExpiry = expiryWasBeforeImport ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) : existing.expiresAt;
-    const result = await this.db.educationNews.updateMany({ where: { id, status: EducationNewsStatus.DRAFT }, data: {
-      status: EducationNewsStatus.PUBLISHED, isVerified: true, publishedAt: now, expiresAt: repairedExpiry,
-    } });
-    if (!result.count) throw new ConflictException('This news item changed before it could be published. Refresh the queue.');
-    const published = await this.find(id);
+    const published = await this.db.$transaction(async tx => {
+      const result = await tx.educationNews.updateMany({ where: { id, status: EducationNewsStatus.DRAFT }, data: {
+        status: EducationNewsStatus.PUBLISHED, isVerified: true, publishedAt: now, expiresAt: repairedExpiry,
+      } });
+      if (!result.count) throw new ConflictException('This news item changed before it could be published. Refresh the queue.');
+      const item = await tx.educationNews.findUniqueOrThrow({ where: { id } });
+      await this.notifications.publishOnce(tx, {
+        title: 'New education news', message: `${item.title} — ${item.summary}`, kind: 'NEWS', href: '#/news',
+      }, `news:${item.id}`, actorId, repairedExpiry);
+      return item;
+    });
     await this.audit(actorId, 'NEWS_PUBLISHED', id, { category: published.category, status: published.status, ...(expiryWasBeforeImport ? { expiryRepaired: 'true' } : {}) });
     return published;
   }

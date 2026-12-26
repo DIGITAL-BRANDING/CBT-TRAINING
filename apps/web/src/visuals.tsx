@@ -6,6 +6,7 @@ const paths: Record<string, ReactNode> = {
   phone: <><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></>,
   home: <><path d="m3 11 9-8 9 8M5 10v10h14V10"/><path d="M9 20v-7h6v7"/></>,
   help: <><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.7 2.7 0 0 1 5.3.7c0 1.8-2.8 2.2-2.8 4.2M12 17h.01"/></>,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
   flask: <><path d="M9 3h6M10 3v7l-6 9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2l-6-9V3M7 15h10"/></>,
   briefcase: <><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2"/></>,
   tool: <><path d="M14 6a5 5 0 0 0-6 6L3.5 17a2.5 2.5 0 0 0 3.5 3.5l5-4.5a5 5 0 0 0 6-6l-3 3-3-3z"/></>,

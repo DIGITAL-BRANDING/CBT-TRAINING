@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BookDto } from './dto';
 import { IMAGE_TYPES, removeFile, sendFile, storeFile, Upload } from './files';
 import { debit } from './money';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const summary = { id: true, title: true, author: true, description: true, category: true, priceKobo: true, coverId: true, fileId: true, published: true } as const;
 type Summary = Pick<Book, keyof typeof summary>;
@@ -12,7 +13,7 @@ const card = ({ coverId, fileId, ...book }: Summary) => ({ ...book, coverVersion
 
 @Injectable()
 export class LibraryService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly notifications: NotificationsService) {}
 
   async list(includeDrafts = false) {
     const books = await this.db.book.findMany({ where: includeDrafts ? {} : { published: true }, select: summary, orderBy: { createdAt: 'desc' }, take: 300 });
@@ -78,13 +79,21 @@ export class LibraryService {
     return { ...card(book), content: book.content };
   }
 
-  async save(dto: BookDto, id?: string) {
+  async save(dto: BookDto, id?: string, staffId?: string) {
     const existing = id ? await this.find(id) : null;
     const content = dto.content === undefined ? existing?.content : dto.content.trim() || null;
     if (dto.published && !content && !existing?.fileId) throw new BadRequestException('Add the book text or upload its PDF before publishing.');
     const data = { title: dto.title.trim(), author: dto.author.trim(), description: dto.description.trim(), category: dto.category,
       priceKobo: dto.priceNaira * 100, content, published: dto.published };
-    const book = id ? await this.db.book.update({ where: { id }, data }) : await this.db.book.create({ data });
+    const book = await this.db.$transaction(async tx => {
+      const saved = id ? await tx.book.update({ where: { id }, data }) : await tx.book.create({ data });
+      if (dto.published && !existing?.published) {
+        await this.notifications.publishOnce(tx, {
+          title: 'New learning resource', message: `${saved.title} is now available in the library.`, kind: 'BOOK', href: '#/library',
+        }, `book:${saved.id}`, staffId);
+      }
+      return saved;
+    });
     return card(book);
   }
 

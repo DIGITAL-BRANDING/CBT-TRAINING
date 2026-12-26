@@ -21,6 +21,7 @@ import { HelpPage } from './learning/HelpPage';
 import { TeachersPage } from './learning/TeachersPage';
 import { LibraryPage } from './learning/LibraryPage';
 import { PublicNewsPage } from './learning/PublicNews';
+import { NotificationCenter } from './NotificationCenter';
 import './workspace-navigation.css';
 import './wallet.css';
 
@@ -208,11 +209,13 @@ export default function App() {
   if (section === 'landing') return <>
     <Landing signedIn={!!auth} onStart={() => openAuthMode('register', null)} onSignIn={() => openAuthMode('login', null)}
       onWorkspace={() => navigate('overview')} onExam={selectExam} onPractice={selectExam}/>
+    {auth && !auth.offline && <NotificationCenter auth={auth}/>}
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </>;
   if (section === 'news') return <>
     <PublicNewsPage signedIn={!!auth} onStart={() => openAuthMode('register', null)} onSignIn={openAuth}
       onWorkspace={() => navigate(dashboardForRole(auth?.user.role))} onExam={selectExam}/>
+    {auth && !auth.offline && <NotificationCenter auth={auth}/>}
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </>;
   if (section === 'board') return <div className="board-shell">
@@ -220,6 +223,7 @@ export default function App() {
       <div className="board-header-actions"><ThemeSwitcher compact/>{auth ? <button className="button secondary" onClick={signOut}>Sign out</button> : <button className="button primary" onClick={openAuth}>Sign in</button>}</div>
     </header>
     <main className="board-content"><AdminWorkspace auth={auth} onAuth={openAuth} catalog={catalog}/></main>
+    {auth && !auth.offline && <NotificationCenter auth={auth}/>}
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </div>;
   if (cbtRoute) return <div className="cbt-workspace">
@@ -233,6 +237,7 @@ export default function App() {
         section === 'session' && route.split('/')[1] ? <SessionPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/> :
           <ResultPage key={route} id={route.split('/')[1]} auth={auth} onAuth={openAuth}/>}
     </main>
+    {auth && !auth.offline && <NotificationCenter auth={auth}/>}
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </div>;
   let content;
@@ -292,6 +297,7 @@ export default function App() {
         {content}
       </main>
     </div>
+    {auth && !auth.offline && <NotificationCenter auth={auth}/>}
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </div>;
 }

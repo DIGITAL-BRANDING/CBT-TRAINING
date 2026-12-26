@@ -6,12 +6,13 @@
 | Teachers and extra lessons | `#/teachers` | Teachers | Admin only |
 | Books & novels | `#/library` | Library | Admin and editor |
 | Education news | `#/news` | Education news | Admin and editor |
+| In-app notifications | Bell and popup in signed-in workspaces | System updates | Admin and editor |
 | Profit and pricing | — | Profit & pricing | Admin only |
 
 ## Deploying
 
 1. **Back up the database first.**
-2. Deploy the API, then run `npm run prisma:deploy` from `apps/api`. The migration `20261222130000_learning_centre` adds the learning-centre tables; `20261226100000_education_news_ingestion` adds the draft queue and carries existing news summaries into it for review.
+2. Deploy the API, then run `npm run prisma:deploy` from `apps/api`. The migrations add the learning-centre tables, education news draft queue, and `20261227100000_in_app_notifications` notification inbox/read state.
 3. Deploy the web app.
 4. In `/board`, set **Profit & pricing**, then give each help service a price and switch it on. They start switched off.
 
@@ -44,6 +45,10 @@ npm run news:worker
 ```
 
 Review drafts in `/admin` under **Content → Education News** or `/board` under **Education news**. `EDITOR` and `ADMIN` may edit, publish, archive or reject them. Publishing marks the item verified; public `GET /v1/news` only returns verified `PUBLISHED` items whose `expiresAt` is in the future or unset. Drafts imported by the older expiry logic that expired before import receive a 30-day publication window when a staff member approves them; other expired drafts still need their expiry extended before publishing.
+
+## In-app updates
+
+In `/admin`, use **System updates** to publish an announcement with a title, message, type and in-app destination. Signed-in users see a notification badge and inbox, and get one popup for each new announcement while their app is active. The inbox checks for new items every 30 seconds and stores read state per user. Publishing education news, books and immediately published question imports also creates an announcement automatically. Draft content does not notify students until it is published.
 
 ## How money moves
 

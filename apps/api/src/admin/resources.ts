@@ -3,17 +3,18 @@ import { validate } from 'class-validator';
 import { AssistService } from '../learning/assist.service';
 import { EducationNewsEditDto } from '../learning/dto';
 import { NewsService } from '../learning/news.service';
+import { LibraryService } from '../learning/library.service';
 import { TeachersService } from '../learning/teachers.service';
 import { onlyWritable, WRITABLE } from './safe-resource';
 
-export type PanelDeps = { db: any; teachers: TeachersService; assist: AssistService; news: NewsService; getModelByName: (name: string) => unknown; ValidationError: any; nairaComponent: string };
+export type PanelDeps = { db: any; teachers: TeachersService; assist: AssistService; news: NewsService; library: LibraryService; getModelByName: (name: string) => unknown; ValidationError: any; nairaComponent: string };
 
 const isAdmin = ({ currentAdmin }: any) => currentAdmin?.role === 'ADMIN';
 const isStaff = ({ currentAdmin }: any) => currentAdmin?.role === 'ADMIN' || currentAdmin?.role === 'EDITOR';
 const never = { isAccessible: false, isVisible: false };
 const HIDDEN = ['passwordHash', 'providerData', 'content', 'katpayAccounts', 'snapshot'];
 
-export function buildResources({ db, teachers, assist, news, getModelByName, ValidationError, nairaComponent }: PanelDeps) {
+export function buildResources({ db, teachers, assist, news, library, getModelByName, ValidationError, nairaComponent }: PanelDeps) {
   const fail = (field: string, message: string) => { throw new ValidationError({ [field]: { message } }, { message }); };
 
   const money = (...names: string[]) => Object.fromEntries(names.map(name => [name,
@@ -67,6 +68,7 @@ export function buildResources({ db, teachers, assist, news, getModelByName, Val
     if (String(request.payload?.published) === 'true') {
       const book = await db.book.findUnique({ where: { id: context.record.id() }, select: { content: true, fileId: true } });
       if (!book?.content && !book?.fileId) fail('published', 'Add the book text or upload its PDF on the Board page first.');
+      if (String(context.record.params.published) !== 'true') fail('published', 'Use the Publish action after reviewing the book to notify students.');
     }
     return request;
   };
@@ -206,7 +208,14 @@ export function buildResources({ db, teachers, assist, news, getModelByName, Val
     }),
     resource('Book', 'Content', isStaff, { properties: { ...price, description: { type: 'textarea' } },
       listProperties: ['title', 'author', 'category', 'priceKobo', 'published'],
-      actions: { edit: { isAccessible: isStaff, before: [checkBook] } } }),
+      actions: {
+        edit: { isAccessible: isStaff, before: [checkBook] },
+        publish: button(r => !r.published, 'Publish this reviewed learning resource?', async (id, admin) => {
+          const book = await library.detail(id);
+          await library.save({ title: book.title, author: book.author, description: book.description, category: book.category,
+            priceNaira: Math.round(book.priceKobo / 100), content: book.content || undefined, published: true }, id, admin.id);
+        }, isStaff),
+      } }),
     resource('Question', 'Content', isStaff, { listProperties: ['stem', 'subject', 'year', 'status'], properties: { stem: { type: 'textarea', isTitle: true }, explanation: { type: 'textarea' } } }),
     resource('Option', 'Content', isStaff, { listProperties: ['question', 'label', 'text', 'isCorrect'] }),
     resource('Subject', 'Content', isStaff),

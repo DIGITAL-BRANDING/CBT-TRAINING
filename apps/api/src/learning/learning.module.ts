@@ -17,6 +17,7 @@ import { LibraryService } from './library.service';
 import { NewsService } from './news.service';
 import { TeachersService } from './teachers.service';
 import { AdminNewsController, NewsController } from './news.controller';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 const upload = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }));
 const UploadLimit = () => Throttle({ default: { limit: 20, ttl: 60_000 } });
@@ -89,8 +90,8 @@ class LibraryController {
 
   @Get('admin/books') @Auth(...STAFF) all() { return this.library.list(true); }
   @Get('admin/books/:id') @Auth(...STAFF) detail(@Param('id', ParseUUIDPipe) id: string) { return this.library.detail(id); }
-  @Post('admin/books') @Auth(...STAFF) add(@Body() dto: BookDto) { return this.library.save(dto); }
-  @Put('admin/books/:id') @Auth(...STAFF) edit(@Param('id', ParseUUIDPipe) id: string, @Body() dto: BookDto) { return this.library.save(dto, id); }
+  @Post('admin/books') @Auth(...STAFF) add(@CurrentUser() user: AuthUser, @Body() dto: BookDto) { return this.library.save(dto, undefined, user.id); }
+  @Put('admin/books/:id') @Auth(...STAFF) edit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Body() dto: BookDto) { return this.library.save(dto, id, user.id); }
   @Post('admin/books/:id/file') @Auth(...STAFF) @upload() @UploadLimit() @ApiConsumes('multipart/form-data')
   uploadFile(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @UploadedFile() file?: Upload) { return this.library.upload(id, u.id, 'file', file); }
   @Post('admin/books/:id/cover') @Auth(...STAFF) @upload() @UploadLimit() @ApiConsumes('multipart/form-data')
@@ -98,7 +99,7 @@ class LibraryController {
 }
 
 @Module({
-  imports: [PricingModule],
+  imports: [PricingModule, NotificationsModule],
   controllers: [AssistController, TeachersController, LibraryController, NewsController, AdminNewsController],
   providers: [AssistService, TeachersService, LibraryService, NewsService],
   exports: [AssistService, TeachersService],

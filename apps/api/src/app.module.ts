@@ -16,6 +16,7 @@ import { PricingModule } from './pricing/pricing.module';
 import { PermissionsGuard } from './common/permissions';
 import { AlocModule } from './aloc/aloc.module';
 import { CommerceModule } from './commerce/commerce.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { CommerceModule } from './commerce/commerce.module';
     LearningModule,
     AlocModule,
     CommerceModule,
+    NotificationsModule,
   ],
   controllers: [HealthController],
   providers: [

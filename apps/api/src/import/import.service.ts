@@ -4,6 +4,7 @@ import { Prisma, QuestionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseUpload } from './import.parser';
 import { fingerprint, missingHeaders, ParsedQuestion, validateRow } from './import.validator';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export interface UploadedFileLike {
   originalname: string;
@@ -60,7 +61,7 @@ function findSubject(subjects: Array<{ id: string; code: string; name: string }>
 
 @Injectable()
 export class ImportService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
   async importQuestions(file: UploadedFileLike, userId: string, opts: ImportOptions) {
     const { headers, rows } = await parseUpload(file.originalname, file.buffer);
@@ -170,13 +171,20 @@ export class ImportService {
       updated += toUpdate.length;
     }
 
-    await this.prisma.importBatch.create({
+    const batch = await this.prisma.importBatch.create({
       data: {
         userId, filename: file.originalname, total: rows.length, created, updated, failed: errors.length,
         errors: errors.slice(0, ERROR_LIMIT) as unknown as Prisma.InputJsonValue,
       },
     });
-    return { committed: true, ...summary, created, updated, ...report };
+    if (opts.publish && created + updated > 0) {
+      await this.notifications.publish({
+        title: 'New CBT questions available',
+        message: `${created + updated} exam questions are now available for practice. Open CBT Practice and choose a subject and year.`,
+        kind: 'QUESTIONS', href: '#/practice',
+      }, userId).catch(() => undefined);
+    }
+    return { committed: true, importId: batch.id, ...summary, created, updated, ...report };
   }
 
   /** Creates any missing topics in two queries and returns "subjectId|name" -> topic id. */

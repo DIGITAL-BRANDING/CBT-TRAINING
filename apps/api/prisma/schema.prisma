@@ -69,6 +69,8 @@ model User {
   refreshSessions      RefreshSession[]
   contactVerifications ContactVerification[]
   auditEvents          AuditEvent[]
+  notificationReads    NotificationRead[]
+  createdNotifications PlatformNotification[] @relation("NotificationAuthor")
 }
 
 model Permission {
@@ -139,6 +141,35 @@ model AuditEvent {
   @@index([createdAt])
   @@index([actorId, createdAt])
   @@index([entityType, entityId, createdAt])
+}
+
+model PlatformNotification {
+  id          String             @id @default(uuid())
+  title       String
+  message     String
+  kind        String             @default("UPDATE")
+  href        String?
+  sourceKey   String?            @unique
+  expiresAt   DateTime?
+  createdAt   DateTime           @default(now())
+  createdById String?
+  createdBy   User?              @relation("NotificationAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  reads       NotificationRead[]
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+  @@index([expiresAt])
+}
+
+model NotificationRead {
+  notificationId String
+  userId         String
+  readAt         DateTime           @default(now())
+  notification   PlatformNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@index([userId, readAt])
 }
 
 enum WalletTransactionKind {

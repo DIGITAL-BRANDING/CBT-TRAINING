@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from './api';
+import type { AuthState } from './types';
+import { Icon } from './visuals';
+import './notifications.css';
+
+type NotificationItem = { id: string; title: string; message: string; kind: string; href: string | null; createdAt: string; read: boolean };
+type NotificationResponse = { unreadCount: number; items: NotificationItem[] };
+
+const popupKey = (userId: string) => `kindness-notification-popup:${userId}`;
+const when = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
+};
+
+export function NotificationCenter({ auth }: { auth: AuthState }) {
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [popup, setPopup] = useState<NotificationItem | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const refresh = useCallback(async (initial = false) => {
+    if (!online || auth.offline || !auth.token) return;
+    try {
+      const response = await api<NotificationResponse>('/notifications', { token: auth.token, timeoutMs: 10000 });
+      setItems(response.items || []); setUnreadCount(response.unreadCount || 0);
+      const newest = response.items?.[0];
+      if (!newest) return;
+      const key = popupKey(auth.user.id);
+      let shown = '';
+      try { shown = localStorage.getItem(key) || ''; } catch { /* Popup can still display for this visit. */ }
+      const recentUnread = !newest.read && Date.now() - Date.parse(newest.createdAt) < 24 * 60 * 60 * 1000;
+      if (newest.id !== shown && (shown || (initial && recentUnread))) {
+        setPopup(newest);
+        try { localStorage.setItem(key, newest.id); } catch { /* Avoid repeat popups where storage is available. */ }
+      }
+      else if (initial && !shown) {
+        // Save an old notification as the baseline without surprising users with the backlog.
+        try { localStorage.setItem(key, newest.id); } catch { /* Storage may be disabled. */ }
+      }
+    } catch { /* The inbox stays usable when the API is briefly unreachable. */ }
+  }, [auth.offline, auth.token, auth.user.id, online]);
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true); const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline); window.addEventListener('offline', onOffline);
+    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); };
+  }, []);
+  useEffect(() => {
+    void refresh(true);
+    const interval = window.setInterval(() => { void refresh(); }, 30000);
+    return () => window.clearInterval(interval);
+  }, [refresh]);
+  useEffect(() => {
+    if (!popup) return;
+    const timer = window.setTimeout(() => setPopup(null), 8500);
+    return () => window.clearTimeout(timer);
+  }, [popup]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!panelRef.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [open]);
+
+  async function markRead(item: NotificationItem) {
+    if (!item.read) {
+      setItems(current => current.map(row => row.id === item.id ? { ...row, read: true } : row));
+      setUnreadCount(value => Math.max(0, value - 1));
+      try { await api(`/notifications/${item.id}/read`, { token: auth.token, method: 'POST' }); }
+      catch { setItems(current => current.map(row => row.id === item.id ? { ...row, read: false } : row)); setUnreadCount(value => value + 1); }
+    }
+    setOpen(false); setPopup(null);
+    if (item.href?.startsWith('#/')) window.location.hash = item.href.slice(1);
+  }
+
+  async function markAllRead() {
+    const before = unreadCount;
+    setItems(current => current.map(item => ({ ...item, read: true }))); setUnreadCount(0);
+    try { await api('/notifications/read-all', { token: auth.token, method: 'POST' }); }
+    catch { setUnreadCount(before); void refresh(); }
+  }
+
+  function closePopup() { setPopup(null); }
+
+  return <div className="notification-center" ref={panelRef}>
+    <button className="notification-bell" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={open} onClick={() => { setOpen(value => !value); setPopup(null); }}>
+      <Icon name="bell" size={20}/>{unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+    </button>
+    {open && <section className="notification-panel" aria-label="Notifications">
+      <header><div><strong>Notifications</strong><small>{unreadCount ? `${unreadCount} unread` : 'You are all caught up'}</small></div>
+        {unreadCount > 0 && <button className="notification-mark-all" onClick={() => { void markAllRead(); }}>Mark all read</button>}
+      </header>
+      <div className="notification-list">{items.length ? items.map(item => <button key={item.id} className={'notification-item' + (item.read ? '' : ' unread')} onClick={() => { void markRead(item); }}>
+        <span className="notification-item-head"><strong>{item.title}</strong><small>{when(item.createdAt)}</small></span>
+        <span>{item.message}</span><small className="notification-kind">{item.kind.toLowerCase().replaceAll('_', ' ')}</small>
+      </button>) : <p className="notification-empty">No announcements yet. New news and platform updates will show here.</p>}</div>
+    </section>}
+    {popup && !open && <div className="notification-popup" role="status" aria-live="polite">
+      <span className="notification-popup-mark"><Icon name="bell" size={17}/></span>
+      <button className="notification-popup-close" aria-label="Dismiss notification" onClick={closePopup}><Icon name="close" size={16}/></button>
+      <small>NEW UPDATE · {popup.kind}</small><strong>{popup.title}</strong><p>{popup.message}</p>
+      <button className="notification-popup-open" onClick={() => { void markRead(popup); }}>View update <Icon name="arrow" size={15}/></button>
+    </div>}
+  </div>;
+}
