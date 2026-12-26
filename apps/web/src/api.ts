@@ -1,8 +1,11 @@
+import { cacheKey, clearPersonalResponses, saveResponse, savedResponse } from './offline-cache';
 import type { AuthState, User } from './types';
 export const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/v1' : '/v1')).replace(/\/$/, '');
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public unreachable = status === 0 || status >= 500) { super(message); }
 }
+/** Fired when the server has ended the session, so the screen can follow. */
+export const SIGNED_OUT_EVENT = 'kindness-signed-out';
 type ApiOptions = { token?: string; method?: string; body?: unknown; timeoutMs?: number; retryOnUnauthorized?: boolean };
 let refreshing: Promise<AuthState | null> | null = null;
 
@@ -17,7 +20,9 @@ async function rotateAccessToken(): Promise<AuthState | null> {
           body: JSON.stringify({ refreshToken: current.refreshToken }),
         });
         const data = await response.json().catch(() => null);
-        if (!response.ok || !data?.accessToken || !data?.refreshToken) { writeAuth(null); return null; }
+        // Only a refusal ends the session. A busy server or a weak network must not sign the student out.
+        if (response.status === 401 || response.status === 403) { writeAuth(null); window.dispatchEvent(new Event(SIGNED_OUT_EVENT)); return null; }
+        if (!response.ok || !data?.accessToken || !data?.refreshToken) return null;
         const next = { token: data.accessToken, refreshToken: data.refreshToken, user: data.user || current.user } as AuthState;
         writeAuth(next);
         return next;
@@ -27,7 +32,23 @@ async function rotateAccessToken(): Promise<AuthState | null> {
   return refreshing;
 }
 
+/** Read-only study data is saved as it loads and served from the device when the server cannot be reached. */
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
+  const key = method === 'GET' ? cacheKey(path, readAuth()?.user.id) : null;
+  try {
+    const data = await request<T>(path, options);
+    if (key) void saveResponse(key, data);
+    return data;
+  } catch (error) {
+    if (key && error instanceof ApiError && error.unreachable) {
+      const saved = await savedResponse<T>(key);
+      if (saved !== undefined) return saved;
+    }
+    throw error;
+  }
+}
+async function request<T>(path: string, options: ApiOptions): Promise<T> {
   if (options.token !== undefined && options.token === '') {
     throw new ApiError(0, 'This account is signed in offline. Connect to the internet and sign in again to use online services or sync your work.');
   }
@@ -43,14 +64,14 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     });
     if (response.status === 401 && options.token && options.retryOnUnauthorized !== false && !path.startsWith('/auth/')) {
       const next = await rotateAccessToken();
-      if (next && next.token !== options.token) return api<T>(path, { ...options, token: next.token, retryOnUnauthorized: false });
+      if (next && next.token !== options.token) return request<T>(path, { ...options, token: next.token, retryOnUnauthorized: false });
     }
     const data = await response.json().catch(() => null);
     if (!response.ok) {
       const message = Array.isArray(data?.message) ? data.message.join('. ') : data?.message;
       throw new ApiError(response.status, message || 'The server could not complete the request.');
     }
-    if (data === null) throw new ApiError(response.status, 'The API did not return a JSON response. Check the API connection.');
+    if (data === null) throw new ApiError(response.status, 'The API did not return a JSON response. Check the API connection.', true);
     return data as T;
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
@@ -58,6 +79,12 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
       throw new ApiError(0, method === 'GET'
         ? 'The request took too long. Please try again.'
         : 'No confirmation arrived in time. Your request may still be processing; check My service orders before sending it again.');
+    }
+    // fetch reports a lost connection as a TypeError such as "Failed to fetch".
+    if (error instanceof TypeError) {
+      throw new ApiError(0, (options.method || 'GET').toUpperCase() === 'GET'
+        ? 'No internet connection, and this has not been saved on this device yet.'
+        : 'No connection to the server. Check your internet and try again. If this was a payment, check My service orders first.');
     }
     throw error;
   } finally { window.clearTimeout(timeout); }
@@ -67,7 +94,9 @@ const OFFLINE_AUTH_KEY = 'kindness-offline-login-v1';
 type OfflineAuthRecord = { version: 1; salt: string; iv: string; ciphertext: string };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const normalizedIdentifier = (value: string) => value.includes('@') ? value.trim().toLowerCase() : value.replace(/\D/g, '');
+// 08031234567, 2348031234567 and +2348031234567 are the same phone. The server stores the last form.
+export const normalizedIdentifier = (value: string) => value.includes('@') ? value.trim().toLowerCase()
+  : value.replace(/\D/g, '').replace(/^0(?=\d{10}$)/, '234');
 function toBase64(value: Uint8Array) {
   let binary = '';
   for (const byte of value) binary += String.fromCharCode(byte);
@@ -91,10 +120,11 @@ export function hasOfflineLogin() {
 }
 export function forgetOfflineLogin() {
   try { localStorage.removeItem(OFFLINE_AUTH_KEY); } catch { /* Browser storage may be unavailable. */ }
+  void clearPersonalResponses();
 }
 /** Store only an encrypted profile. API tokens and the password are never put in this record. */
 export async function rememberOfflineLogin(password: string, user: User, remember = true) {
-  if (!remember) { forgetOfflineLogin(); return; }
+  if (!remember) { try { localStorage.removeItem(OFFLINE_AUTH_KEY); } catch { /* Browser storage may be unavailable. */ } return; }
   try {
     if (!crypto.subtle) return;
     const saltBytes = crypto.getRandomValues(new Uint8Array(16));
@@ -138,7 +168,9 @@ export async function signIn(identifier: string, password: string, remember = tr
     await rememberOfflineLogin(password, login.user, remember);
     return { token: login.accessToken, refreshToken: login.refreshToken, user: login.user };
   } catch (error) {
-    if (!navigator.onLine || (error instanceof ApiError && error.status === 0) || error instanceof TypeError) return signInOffline(identifier, password);
+    const unreachable = !navigator.onLine || (error instanceof ApiError && error.unreachable);
+    // With nothing saved on this device, the server's own error is the useful one.
+    if (unreachable && (hasOfflineLogin() || !navigator.onLine)) return signInOffline(identifier, password);
     throw error;
   }
 }

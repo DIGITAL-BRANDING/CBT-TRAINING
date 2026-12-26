@@ -21,7 +21,9 @@ The development client uses `http://localhost:3000/v1`. To point it at a differe
 5. Deploy. The Pages Function forwards `/v1/*` requests to that origin. The production client uses the same-origin `/v1` path by default.
 6. Open the Pages URL, sign in, start a session and verify that an answer syncs. After the first successful load, test an active session with the browser offline, then reconnect.
 
-The service worker is generated during the production build. It caches the app shell and static assets after the first visit. IndexedDB stores downloaded sessions and queued answers on the device. Question illustrations are cached when available. New sessions and sign-in require a connection. The browser must reopen the app to retry if it was closed while offline. If browser storage is cleared, unsynced work is lost.
+The service worker is generated during the production build. It saves the app itself on the first visit; study packs and board artwork are saved when first used (the Science Class page can save all its packs at once). IndexedDB stores downloaded sessions, queued answers and a copy of read-only study data (news, book list, books already opened, question bank pages already viewed, help and lesson requests). Wallet, service orders, identity checks and staff pages are never copied.
+
+Offline, students can continue a session already started, submit it for later sync and read what they have opened before. Starting a new session, payments and services need a connection. Offline sign-in works after one online sign-in on the same device with "Remember this device" ticked. The browser must reopen the app to retry a sync if it was closed while offline. If browser storage is cleared, unsynced work is lost.
 
 An optional build-time `VITE_API_URL` overrides the same-origin API path. Leave it unset when using the Pages Function or Worker.
 

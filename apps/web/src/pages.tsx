@@ -60,9 +60,25 @@ const scienceObjectivePdfs = jambObjectivePdfs.filter(item => item.group === 'Sc
 
 export function ScienceClassPage() {
   const [active, setActive] = useState<typeof scienceObjectivePdfs[number] | null>(null);
+  const [saving, setSaving] = useState('');
+  // The service worker keeps every pack it serves, so fetching each one is enough to save it.
+  async function saveAll() {
+    if (!navigator.serviceWorker?.controller) { setSaving('Offline saving is not ready yet. Reload the page and try again.'); return; }
+    try {
+      for (const [index, item] of scienceObjectivePdfs.entries()) {
+        setSaving(`Saving ${index + 1} of ${scienceObjectivePdfs.length}…`);
+        const response = await fetch('/docs/' + item.file);
+        if (!response.ok) throw new Error();
+        await response.blob();
+      }
+      setSaving('Saved. These packs now open without internet.');
+    } catch { setSaving('Could not save every pack. Check your connection and try again.'); }
+  }
   return <div className="content-page directory-page science-class-page">
     <div className="page-title"><span className="eyebrow">SCIENCE CLASS</span><h1>Science Class</h1><p>Read Biology, Chemistry, Mathematics and Physics objective packs inside the browser.</p></div>
-    <section className="panel science-class-note"><Icon name="flask" size={22}/><div><strong>Study in one place</strong><p>Choose a subject below. The pack opens in the in-browser reader; there is no download button on this page.</p></div></section>
+    <section className="panel science-class-note"><Icon name="flask" size={22}/><div><strong>Study in one place</strong><p>Choose a subject below. The pack opens in the in-browser reader; there is no download button on this page.</p>
+      <p>A pack you open is kept for offline reading. <button type="button" className="text-button" onClick={() => { void saveAll(); }}>Save all 4 for offline (about 5 MB)</button></p>
+      {saving && <p role="status">{saving}</p>}</div></section>
     <div className="resource-grid science-resource-grid">{scienceObjectivePdfs.map(item => <article className="resource-card" key={item.file}>
       <span className="resource-icon science"><Icon name="flask" size={20}/></span>
       <div className="resource-card-copy"><span className="resource-group">Science · JAMB</span><h3>{item.subject}</h3><p>2015 objective questions</p></div>
@@ -101,7 +117,7 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history: 
         <div className="hero-actions"><button className="button hero-button" onClick={() => navigate('practice')}>Start practice <Icon name="arrow" size={18}/></button>
           <button className="hero-link" onClick={() => navigate('bank')}>Explore questions <Icon name="chevron" size={16}/></button></div>
       </div>
-      <div className="dashboard-wallet"><span>AVAILABLE BALANCE</span><strong>{auth ? wallet ? '₦' + (wallet.balanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 }) : '₦0.00' : 'Sign in to view'}</strong>
+      <div className="dashboard-wallet"><span>AVAILABLE BALANCE</span><strong>{auth ? wallet ? '₦' + (wallet.balanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 }) : auth.offline || !navigator.onLine ? 'Unavailable offline' : '₦0.00' : 'Sign in to view'}</strong>
         {wallet?.accounts?.length ? <div className="dashboard-wallet-accounts">{wallet.accounts.map((account, i) => { const number = account.account_number || account.accountNumber; return <div className="dashboard-wallet-account" key={(number || '') + i}><div><span>{account.bank_name || account.bankName || 'Bank account'}</span><b>{number || '—'}</b></div><button type="button" aria-label={'Copy ' + (account.bank_name || account.bankName || 'bank') + ' account number'} title="Copy account number" onClick={() => number && void navigator.clipboard.writeText(number)}><Icon name="clipboard" size={16}/></button></div>; })}</div> : <small className="dashboard-wallet-empty">{auth ? 'Your account numbers will appear here when ready.' : 'Sign in to view your account numbers.'}</small>}
         <button className="dashboard-wallet-fund" onClick={() => auth ? navigate('wallet') : onAuth()}>{auth ? 'Fund with exact transfer' : 'Sign in'} <Icon name="arrow" size={15}/></button>
         <button className="dashboard-wallet-details" onClick={() => auth ? navigate('wallet') : onAuth()}>Wallet details <Icon name="arrow" size={14}/></button>
@@ -200,6 +216,10 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   async function start() {
     if (!auth) { onAuth(); return; }
     if (!valid) return;
+    if (auth.offline || !navigator.onLine) {
+      setError('Starting a new session needs internet. Sessions already started on this device are under My results.');
+      return;
+    }
     setBusy(true); setError('');
     try {
       const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: {

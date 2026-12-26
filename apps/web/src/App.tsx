@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, messageOf, readAuth, writeAuth } from './api';
+import { api, hasOfflineLogin, messageOf, readAuth, SIGNED_OUT_EVENT, writeAuth } from './api';
+import { clearPersonalResponses } from './offline-cache';
 import { BankPage, Dashboard, navigate, PracticePage, ResultsPage, ScienceClassPage } from './pages';
 import { ResultPage, SessionPage } from './session';
 import { listSessions, metaGet, metaPut, queueCount, requestSubmit, syncQueue } from './storage';
@@ -121,8 +122,10 @@ export default function App() {
   useEffect(() => {
     const hash = () => { setRoute(routeFromHash()); setMenuOpen(false); setAccountOpen(false); window.scrollTo(0, 0); };
     const network = () => setOnline(navigator.onLine);
+    const signedOut = () => setAuth(null);
     window.addEventListener('hashchange', hash); window.addEventListener('online', network); window.addEventListener('offline', network);
-    return () => { window.removeEventListener('hashchange', hash); window.removeEventListener('online', network); window.removeEventListener('offline', network); };
+    window.addEventListener(SIGNED_OUT_EVENT, signedOut);
+    return () => { window.removeEventListener('hashchange', hash); window.removeEventListener('online', network); window.removeEventListener('offline', network); window.removeEventListener(SIGNED_OUT_EVENT, signedOut); };
   }, []);
   const loadCatalog = useCallback(async () => {
     try {
@@ -184,6 +187,8 @@ export default function App() {
   }
   function signOut() {
     if (auth) void api('/auth/logout', { token: auth.token, method: 'POST', body: { refreshToken: auth.refreshToken } }).catch(() => {});
+    // Without offline sign-in there is no way back to this data offline, so do not leave it on the device.
+    if (!hasOfflineLogin()) void clearPersonalResponses();
     writeAuth(null); setAuth(null); setAccountOpen(false); navigate('');
   }
   function selectExam(code: string, preset: PracticePreset | null = null) {

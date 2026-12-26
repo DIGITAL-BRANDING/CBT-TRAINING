@@ -1,0 +1,455 @@
+diff --git a/apps/web/scripts/build-sw.mjs b/apps/web/scripts/build-sw.mjs
+index 0967136..ea2a5cb 100644
+--- a/apps/web/scripts/build-sw.mjs
++++ b/apps/web/scripts/build-sw.mjs
+@@ -10,39 +10,77 @@ async function files(dir) {
+   return nested.flat();
+ }
+ const paths = (await files(root)).filter(p => !p.endsWith('sw.js') && !p.endsWith('_redirects') && !p.endsWith('_routes.json') && !p.endsWith('.assetsignore'));
+-const hash = createHash('sha256');
+-for (const path of paths) hash.update(await readFile(path));
+-const version = hash.digest('hex').slice(0, 12);
+-const urls = paths.map(p => '/' + relative(root, p).replaceAll('\\', '/')).map(p => p === '/index.html' ? '/' : p);
++const urlOf = path => '/' + relative(root, path).replaceAll('\\', '/');
++// Study packs and board artwork are large. They are saved when used, not forced on every first visit.
++const isLibrary = url => url.startsWith('/docs/') || url.startsWith('/images/');
++const digest = async list => {
++  const hash = createHash('sha256');
++  for (const path of list) hash.update(await readFile(path));
++  return hash.digest('hex').slice(0, 12);
++};
++const shell = paths.filter(p => !isLibrary(urlOf(p)));
++const library = {};
++for (const path of paths) if (isLibrary(urlOf(path))) library[urlOf(path)] = await digest([path]);
++const version = await digest(shell);
++const urls = shell.map(urlOf).map(p => p === '/index.html' ? '/' : p);
+ const worker = `
+ const CACHE = 'kindness-shell-${version}';
+ const FILES = ${JSON.stringify(urls)};
++// Kept across releases; a file is downloaded again only when its content changes.
++const LIBRARY_CACHE = 'kindness-library-v1';
++const LIBRARY = ${JSON.stringify(library)};
++const IMAGE_CACHE = 'kindness-question-images-v1';
++const NAVIGATION_TIMEOUT = 4000;
+ self.addEventListener('install', event => {
+-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
++  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(url => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));
+ });
+ self.addEventListener('activate', event => {
+-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('kindness-shell-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
++  event.waitUntil(Promise.all([
++    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('kindness-shell-') && k !== CACHE).map(k => caches.delete(k)))),
++    caches.open(LIBRARY_CACHE).then(async cache => {
++      for (const request of await cache.keys()) {
++        const url = new URL(request.url);
++        if (url.search !== '?v=' + LIBRARY[url.pathname]) await cache.delete(request);
++      }
++    })
++  ]).then(() => self.clients.claim()));
+ });
++// ignoreVary: module scripts send an Origin header that the install request did not.
++const fromShell = path => caches.open(CACHE).then(cache => cache.match(path, { ignoreVary: true }));
++async function cacheFirst(cacheName, key, request) {
++  const cache = await caches.open(cacheName);
++  const saved = await cache.match(key, { ignoreVary: true });
++  if (saved) return saved;
++  const response = await fetch(request);
++  if (response.status === 200 || response.type === 'opaque') await cache.put(key, response.clone()).catch(() => {});
++  return response;
++}
++// A weak signal can leave a request hanging for minutes, so fall back to the saved app after a few seconds.
++async function page(request) {
++  const network = fetch(request);
++  let timer;
++  const slow = new Promise(resolve => { timer = setTimeout(resolve, NAVIGATION_TIMEOUT); });
++  try {
++    const response = await Promise.race([network, slow]);
++    if (response && response.status < 500) return response;
++  } catch {} finally { clearTimeout(timer); }
++  return (await fromShell('/')) || network;
++}
+ self.addEventListener('fetch', event => {
+   const url = new URL(event.request.url);
+   if (event.request.method !== 'GET') return;
+-  if (event.request.destination === 'image' && (url.origin !== self.location.origin || !FILES.includes(url.pathname))) {
+-    event.respondWith(caches.open('kindness-question-images-v1').then(async cache => {
+-      const saved = await cache.match(event.request);
+-      if (saved) return saved;
+-      const response = await fetch(event.request);
+-      if (response.ok || response.type === 'opaque') await cache.put(event.request, response.clone()).catch(() => {});
+-      return response;
+-    }));
+-    return;
+-  }
+-  if (url.origin !== self.location.origin) return;
+-  if (event.request.mode === 'navigate') {
+-    event.respondWith(fetch(event.request).catch(() => caches.match('/')));
+-  } else if (FILES.includes(url.pathname)) {
+-    event.respondWith(caches.match(url.pathname).then(hit => hit || fetch(event.request)));
++  const own = url.origin === self.location.origin;
++  // Checked before navigation: the PDF reader's frame is a navigation and must get the PDF, not the app.
++  if (own && LIBRARY[url.pathname]) {
++    event.respondWith(cacheFirst(LIBRARY_CACHE, url.pathname + '?v=' + LIBRARY[url.pathname], event.request));
++  } else if (own && FILES.includes(url.pathname) && url.pathname !== '/') {
++    event.respondWith(fromShell(url.pathname).then(hit => hit || fetch(event.request)));
++  } else if (event.request.destination === 'image') {
++    event.respondWith(cacheFirst(IMAGE_CACHE, event.request, event.request));
++  } else if (own && event.request.mode === 'navigate' && !url.pathname.startsWith('/v1/')) {
++    event.respondWith(page(event.request));
+   }
+ });
+ `;
+ await writeFile(join(root, 'sw.js'), worker);
+-console.log('Generated offline shell with ' + urls.length + ' files.');
++console.log('Generated offline shell with ' + urls.length + ' files; ' + Object.keys(library).length + ' saved on demand.');
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+index 2112c18..a2e1eab 100644
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -1,5 +1,6 @@
+ import { useCallback, useEffect, useMemo, useState } from 'react';
+-import { api, messageOf, readAuth, writeAuth } from './api';
++import { api, hasOfflineLogin, messageOf, readAuth, SIGNED_OUT_EVENT, writeAuth } from './api';
++import { clearPersonalResponses } from './offline-cache';
+ import { BankPage, Dashboard, navigate, PracticePage, ResultsPage, ScienceClassPage } from './pages';
+ import { ResultPage, SessionPage } from './session';
+ import { listSessions, metaGet, metaPut, queueCount, requestSubmit, syncQueue } from './storage';
+@@ -121,8 +122,10 @@ export default function App() {
+   useEffect(() => {
+     const hash = () => { setRoute(routeFromHash()); setMenuOpen(false); setAccountOpen(false); window.scrollTo(0, 0); };
+     const network = () => setOnline(navigator.onLine);
++    const signedOut = () => setAuth(null);
+     window.addEventListener('hashchange', hash); window.addEventListener('online', network); window.addEventListener('offline', network);
+-    return () => { window.removeEventListener('hashchange', hash); window.removeEventListener('online', network); window.removeEventListener('offline', network); };
++    window.addEventListener(SIGNED_OUT_EVENT, signedOut);
++    return () => { window.removeEventListener('hashchange', hash); window.removeEventListener('online', network); window.removeEventListener('offline', network); window.removeEventListener(SIGNED_OUT_EVENT, signedOut); };
+   }, []);
+   const loadCatalog = useCallback(async () => {
+     try {
+@@ -184,6 +187,8 @@ export default function App() {
+   }
+   function signOut() {
+     if (auth) void api('/auth/logout', { token: auth.token, method: 'POST', body: { refreshToken: auth.refreshToken } }).catch(() => {});
++    // Without offline sign-in there is no way back to this data offline, so do not leave it on the device.
++    if (!hasOfflineLogin()) void clearPersonalResponses();
+     writeAuth(null); setAuth(null); setAccountOpen(false); navigate('');
+   }
+   function selectExam(code: string, preset: PracticePreset | null = null) {
+diff --git a/apps/web/src/api.ts b/apps/web/src/api.ts
+index 508230f..d4c8247 100644
+--- a/apps/web/src/api.ts
++++ b/apps/web/src/api.ts
+@@ -1,8 +1,11 @@
++import { cacheKey, clearPersonalResponses, saveResponse, savedResponse } from './offline-cache';
+ import type { AuthState, User } from './types';
+ export const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/v1' : '/v1')).replace(/\/$/, '');
+ export class ApiError extends Error {
+-  constructor(public status: number, message: string) { super(message); }
++  constructor(public status: number, message: string, public unreachable = status === 0 || status >= 500) { super(message); }
+ }
++/** Fired when the server has ended the session, so the screen can follow. */
++export const SIGNED_OUT_EVENT = 'kindness-signed-out';
+ type ApiOptions = { token?: string; method?: string; body?: unknown; timeoutMs?: number; retryOnUnauthorized?: boolean };
+ let refreshing: Promise<AuthState | null> | null = null;
+ 
+@@ -17,7 +20,9 @@ async function rotateAccessToken(): Promise<AuthState | null> {
+           body: JSON.stringify({ refreshToken: current.refreshToken }),
+         });
+         const data = await response.json().catch(() => null);
+-        if (!response.ok || !data?.accessToken || !data?.refreshToken) { writeAuth(null); return null; }
++        // Only a refusal ends the session. A busy server or a weak network must not sign the student out.
++        if (response.status === 401 || response.status === 403) { writeAuth(null); window.dispatchEvent(new Event(SIGNED_OUT_EVENT)); return null; }
++        if (!response.ok || !data?.accessToken || !data?.refreshToken) return null;
+         const next = { token: data.accessToken, refreshToken: data.refreshToken, user: data.user || current.user } as AuthState;
+         writeAuth(next);
+         return next;
+@@ -27,7 +32,23 @@ async function rotateAccessToken(): Promise<AuthState | null> {
+   return refreshing;
+ }
+ 
++/** Read-only study data is saved as it loads and served from the device when the server cannot be reached. */
+ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
++  const method = (options.method || 'GET').toUpperCase();
++  const key = method === 'GET' ? cacheKey(path, readAuth()?.user.id) : null;
++  try {
++    const data = await request<T>(path, options);
++    if (key) void saveResponse(key, data);
++    return data;
++  } catch (error) {
++    if (key && error instanceof ApiError && error.unreachable) {
++      const saved = await savedResponse<T>(key);
++      if (saved !== undefined) return saved;
++    }
++    throw error;
++  }
++}
++async function request<T>(path: string, options: ApiOptions): Promise<T> {
+   if (options.token !== undefined && options.token === '') {
+     throw new ApiError(0, 'This account is signed in offline. Connect to the internet and sign in again to use online services or sync your work.');
+   }
+@@ -43,14 +64,14 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
+     });
+     if (response.status === 401 && options.token && options.retryOnUnauthorized !== false && !path.startsWith('/auth/')) {
+       const next = await rotateAccessToken();
+-      if (next && next.token !== options.token) return api<T>(path, { ...options, token: next.token, retryOnUnauthorized: false });
++      if (next && next.token !== options.token) return request<T>(path, { ...options, token: next.token, retryOnUnauthorized: false });
+     }
+     const data = await response.json().catch(() => null);
+     if (!response.ok) {
+       const message = Array.isArray(data?.message) ? data.message.join('. ') : data?.message;
+       throw new ApiError(response.status, message || 'The server could not complete the request.');
+     }
+-    if (data === null) throw new ApiError(response.status, 'The API did not return a JSON response. Check the API connection.');
++    if (data === null) throw new ApiError(response.status, 'The API did not return a JSON response. Check the API connection.', true);
+     return data as T;
+   } catch (error) {
+     if (error instanceof DOMException && error.name === 'AbortError') {
+@@ -59,6 +80,12 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
+         ? 'The request took too long. Please try again.'
+         : 'No confirmation arrived in time. Your request may still be processing; check My service orders before sending it again.');
+     }
++    // fetch reports a lost connection as a TypeError such as "Failed to fetch".
++    if (error instanceof TypeError) {
++      throw new ApiError(0, (options.method || 'GET').toUpperCase() === 'GET'
++        ? 'No internet connection, and this has not been saved on this device yet.'
++        : 'No connection to the server. Check your internet and try again. If this was a payment, check My service orders first.');
++    }
+     throw error;
+   } finally { window.clearTimeout(timeout); }
+ }
+@@ -67,7 +94,9 @@ const OFFLINE_AUTH_KEY = 'kindness-offline-login-v1';
+ type OfflineAuthRecord = { version: 1; salt: string; iv: string; ciphertext: string };
+ const encoder = new TextEncoder();
+ const decoder = new TextDecoder();
+-const normalizedIdentifier = (value: string) => value.includes('@') ? value.trim().toLowerCase() : value.replace(/\D/g, '');
++// 08031234567, 2348031234567 and +2348031234567 are the same phone. The server stores the last form.
++export const normalizedIdentifier = (value: string) => value.includes('@') ? value.trim().toLowerCase()
++  : value.replace(/\D/g, '').replace(/^0(?=\d{10}$)/, '234');
+ function toBase64(value: Uint8Array) {
+   let binary = '';
+   for (const byte of value) binary += String.fromCharCode(byte);
+@@ -91,10 +120,11 @@ export function hasOfflineLogin() {
+ }
+ export function forgetOfflineLogin() {
+   try { localStorage.removeItem(OFFLINE_AUTH_KEY); } catch { /* Browser storage may be unavailable. */ }
++  void clearPersonalResponses();
+ }
+ /** Store only an encrypted profile. API tokens and the password are never put in this record. */
+ export async function rememberOfflineLogin(password: string, user: User, remember = true) {
+-  if (!remember) { forgetOfflineLogin(); return; }
++  if (!remember) { try { localStorage.removeItem(OFFLINE_AUTH_KEY); } catch { /* Browser storage may be unavailable. */ } return; }
+   try {
+     if (!crypto.subtle) return;
+     const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+@@ -138,7 +168,9 @@ export async function signIn(identifier: string, password: string, remember = tr
+     await rememberOfflineLogin(password, login.user, remember);
+     return { token: login.accessToken, refreshToken: login.refreshToken, user: login.user };
+   } catch (error) {
+-    if (!navigator.onLine || (error instanceof ApiError && error.status === 0) || error instanceof TypeError) return signInOffline(identifier, password);
++    const unreachable = !navigator.onLine || (error instanceof ApiError && error.unreachable);
++    // With nothing saved on this device, the server's own error is the useful one.
++    if (unreachable && (hasOfflineLogin() || !navigator.onLine)) return signInOffline(identifier, password);
+     throw error;
+   }
+ }
+diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
+index 70a3339..a930fdd 100644
+--- a/apps/web/src/main.tsx
++++ b/apps/web/src/main.tsx
+@@ -9,4 +9,6 @@ import './theme.css';
+ createRoot(document.getElementById('root')!).render(<React.StrictMode><ThemeProvider><PortalProvider><App/></PortalProvider></ThemeProvider></React.StrictMode>);
+ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+   window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js').catch(() => {}); });
++  // Ask the browser not to throw away saved sessions when the phone runs low on space.
++  void navigator.storage?.persist?.().catch(() => {});
+ }
+diff --git a/apps/web/src/offline-cache.ts b/apps/web/src/offline-cache.ts
+new file mode 100644
+index 0000000..3b1d0d2
+--- /dev/null
++++ b/apps/web/src/offline-cache.ts
+@@ -0,0 +1,48 @@
++/**
++ * Keeps a copy of read-only study data so those pages still open without a connection.
++ * Only the paths listed here are saved. Wallet, service orders (they carry PINs), identity checks,
++ * sign-in and staff pages are deliberately left out: a cyber café computer is shared.
++ */
++const DB_NAME = 'kindness-offline-cache-v1';
++const STORE = 'responses';
++
++const PUBLIC = [/^\/exam-bodies$/, /^\/news(\?|$)/, /^\/library\/books$/, /^\/assist\/services$/, /^\/teachers(\?|$)/, /^\/pricing$/];
++const PERSONAL = [/^\/library\/mine$/, /^\/library\/books\/[^/]+\/read$/, /^\/questions(\?|$)/, /^\/questions\/years(\?|$)/,
++  /^\/assist\/requests$/, /^\/teachers\/lessons$/];
++
++/** Where a response is kept, or null if it must not be saved. */
++export function cacheKey(path: string, userId?: string): string | null {
++  if (PUBLIC.some(pattern => pattern.test(path))) return 'public ' + path;
++  if (userId && PERSONAL.some(pattern => pattern.test(path))) return 'user:' + userId + ' ' + path;
++  return null;
++}
++
++let opening: Promise<IDBDatabase> | undefined;
++function database(): Promise<IDBDatabase> {
++  if (!opening) opening = new Promise((resolve, reject) => {
++    const request = indexedDB.open(DB_NAME, 1);
++    request.onupgradeneeded = () => { request.result.createObjectStore(STORE); };
++    request.onsuccess = () => resolve(request.result);
++    request.onerror = () => { opening = undefined; reject(request.error); };
++  });
++  return opening;
++}
++async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
++  const tx = (await database()).transaction(STORE, mode);
++  return new Promise<T>((resolve, reject) => {
++    const request = work(tx.objectStore(STORE));
++    tx.oncomplete = () => resolve(request.result);
++    tx.onerror = tx.onabort = () => reject(tx.error);
++  });
++}
++// Saving is a convenience: a full or blocked storage must never break an online request.
++export async function saveResponse(key: string, data: unknown) {
++  try { await run('readwrite', store => store.put(data, key)); } catch { /* Storage unavailable. */ }
++}
++export async function savedResponse<T>(key: string): Promise<T | undefined> {
++  try { return await run('readonly', store => store.get(key)) as T | undefined; } catch { return undefined; }
++}
++/** Removes everything saved for signed-in users. Public data stays. */
++export async function clearPersonalResponses() {
++  try { await run('readwrite', store => store.delete(IDBKeyRange.bound('user:', 'user:\uffff'))); } catch { /* Storage unavailable. */ }
++}
+diff --git a/apps/web/src/pages.tsx b/apps/web/src/pages.tsx
+index b76a1f5..2191f6a 100644
+--- a/apps/web/src/pages.tsx
++++ b/apps/web/src/pages.tsx
+@@ -60,9 +60,25 @@ const scienceObjectivePdfs = jambObjectivePdfs.filter(item => item.group === 'Sc
+ 
+ export function ScienceClassPage() {
+   const [active, setActive] = useState<typeof scienceObjectivePdfs[number] | null>(null);
++  const [saving, setSaving] = useState('');
++  // The service worker keeps every pack it serves, so fetching each one is enough to save it.
++  async function saveAll() {
++    if (!navigator.serviceWorker?.controller) { setSaving('Offline saving is not ready yet. Reload the page and try again.'); return; }
++    try {
++      for (const [index, item] of scienceObjectivePdfs.entries()) {
++        setSaving(`Saving ${index + 1} of ${scienceObjectivePdfs.length}…`);
++        const response = await fetch('/docs/' + item.file);
++        if (!response.ok) throw new Error();
++        await response.blob();
++      }
++      setSaving('Saved. These packs now open without internet.');
++    } catch { setSaving('Could not save every pack. Check your connection and try again.'); }
++  }
+   return <div className="content-page directory-page science-class-page">
+     <div className="page-title"><span className="eyebrow">SCIENCE CLASS</span><h1>Science Class</h1><p>Read Biology, Chemistry, Mathematics and Physics objective packs inside the browser.</p></div>
+-    <section className="panel science-class-note"><Icon name="flask" size={22}/><div><strong>Study in one place</strong><p>Choose a subject below. The pack opens in the in-browser reader; there is no download button on this page.</p></div></section>
++    <section className="panel science-class-note"><Icon name="flask" size={22}/><div><strong>Study in one place</strong><p>Choose a subject below. The pack opens in the in-browser reader; there is no download button on this page.</p>
++      <p>A pack you open is kept for offline reading. <button type="button" className="text-button" onClick={() => { void saveAll(); }}>Save all 4 for offline (about 5 MB)</button></p>
++      {saving && <p role="status">{saving}</p>}</div></section>
+     <div className="resource-grid science-resource-grid">{scienceObjectivePdfs.map(item => <article className="resource-card" key={item.file}>
+       <span className="resource-icon science"><Icon name="flask" size={20}/></span>
+       <div className="resource-card-copy"><span className="resource-group">Science · JAMB</span><h3>{item.subject}</h3><p>2015 objective questions</p></div>
+@@ -101,7 +117,7 @@ export function Dashboard({ history, queued, auth, onExam, onAuth }: { history:
+         <div className="hero-actions"><button className="button hero-button" onClick={() => navigate('practice')}>Start practice <Icon name="arrow" size={18}/></button>
+           <button className="hero-link" onClick={() => navigate('bank')}>Explore questions <Icon name="chevron" size={16}/></button></div>
+       </div>
+-      <div className="dashboard-wallet"><span>AVAILABLE BALANCE</span><strong>{auth ? wallet ? '₦' + (wallet.balanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 }) : '₦0.00' : 'Sign in to view'}</strong>
++      <div className="dashboard-wallet"><span>AVAILABLE BALANCE</span><strong>{auth ? wallet ? '₦' + (wallet.balanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 }) : auth.offline || !navigator.onLine ? 'Unavailable offline' : '₦0.00' : 'Sign in to view'}</strong>
+         {wallet?.accounts?.length ? <div className="dashboard-wallet-accounts">{wallet.accounts.map((account, i) => { const number = account.account_number || account.accountNumber; return <div className="dashboard-wallet-account" key={(number || '') + i}><div><span>{account.bank_name || account.bankName || 'Bank account'}</span><b>{number || '—'}</b></div><button type="button" aria-label={'Copy ' + (account.bank_name || account.bankName || 'bank') + ' account number'} title="Copy account number" onClick={() => number && void navigator.clipboard.writeText(number)}><Icon name="clipboard" size={16}/></button></div>; })}</div> : <small className="dashboard-wallet-empty">{auth ? 'Your account numbers will appear here when ready.' : 'Sign in to view your account numbers.'}</small>}
+         <button className="dashboard-wallet-fund" onClick={() => auth ? navigate('wallet') : onAuth()}>{auth ? 'Fund with exact transfer' : 'Sign in'} <Icon name="arrow" size={15}/></button>
+         <button className="dashboard-wallet-details" onClick={() => auth ? navigate('wallet') : onAuth()}>Wallet details <Icon name="arrow" size={14}/></button>
+@@ -200,6 +216,10 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
+   async function start() {
+     if (!auth) { onAuth(); return; }
+     if (!valid) return;
++    if (auth.offline || !navigator.onLine) {
++      setError('Starting a new session needs internet. Sessions already started on this device are under My results.');
++      return;
++    }
+     setBusy(true); setError('');
+     try {
+       const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: {
+diff --git a/apps/web/tests/offline.test.mjs b/apps/web/tests/offline.test.mjs
+new file mode 100644
+index 0000000..6d270e4
+--- /dev/null
++++ b/apps/web/tests/offline.test.mjs
+@@ -0,0 +1,64 @@
++import test, { after } from 'node:test';
++import assert from 'node:assert/strict';
++import { indexedDB, IDBKeyRange } from 'fake-indexeddb';
++import { createServer } from 'vite';
++
++const store = new Map();
++const network = { onLine: true };
++Object.defineProperty(globalThis, 'navigator', { configurable: true, value: network });
++globalThis.indexedDB = indexedDB;
++globalThis.IDBKeyRange = IDBKeyRange;
++globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
++globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
++const server = await createServer({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
++const api = await server.ssrLoadModule('/src/api.ts');
++const cache = await server.ssrLoadModule('/src/offline-cache.ts');
++after(async () => { await server.close(); });
++
++const user = { id: 'u1', name: 'Test', email: null, phone: '+2348031234567', role: 'STUDENT' };
++const answer = (data, status = 200) => async () => Response.json(data, { status });
++const lost = async () => { throw new TypeError('Failed to fetch'); };
++
++test('offline sign-in accepts every way of writing the same phone number', async () => {
++  await api.rememberOfflineLogin('secret-password', user);
++  network.onLine = false;
++  for (const typed of ['08031234567', '0803 123 4567', '+2348031234567', '2348031234567']) {
++    assert.equal((await api.signIn(typed, 'secret-password')).user.id, 'u1', typed);
++  }
++  await assert.rejects(api.signIn('08031234567', 'wrong-password'));
++  network.onLine = true;
++});
++
++test('a server that is down falls back to offline sign-in, a wrong password does not', async () => {
++  globalThis.fetch = answer({ message: 'Bad gateway' }, 502);
++  assert.equal((await api.signIn('08031234567', 'secret-password')).offline, true);
++  globalThis.fetch = answer({ message: 'Invalid credentials' }, 401);
++  await assert.rejects(api.signIn('08031234567', 'secret-password'), /Invalid credentials/);
++});
++
++test('study data is served from the device when the server cannot be reached', async () => {
++  globalThis.fetch = answer([{ id: 'n1' }]);
++  await api.api('/news');
++  await new Promise(resolve => setTimeout(resolve, 20));
++  globalThis.fetch = lost;
++  assert.deepEqual(await api.api('/news'), [{ id: 'n1' }]);
++  await assert.rejects(api.api('/news?category=JAMB'), /not been saved/);
++});
++
++test('money and identity data are never saved, and personal data is per user', () => {
++  for (const path of ['/wallet', '/student-services/orders', '/auth/me', '/admin/news', '/library/admin/books']) {
++    assert.equal(cache.cacheKey(path, 'u1'), null, path);
++  }
++  assert.equal(cache.cacheKey('/library/mine'), null);
++  assert.notEqual(cache.cacheKey('/library/mine', 'u1'), cache.cacheKey('/library/mine', 'u2'));
++});
++
++test('a failed token refresh only signs out when the server refuses the token', async () => {
++  const signedIn = { token: 'old', refreshToken: 'r', user };
++  for (const [status, kept] of [[503, true], [429, true], [401, false]]) {
++    api.writeAuth(signedIn);
++    globalThis.fetch = async url => Response.json({ message: 'no' }, { status: String(url).endsWith('/auth/refresh') ? status : 401 });
++    await assert.rejects(api.api('/wallet', { token: 'old' }));
++    assert.equal(!!api.readAuth(), kept, 'refresh answered ' + status);
++  }
++});
+diff --git a/docs/DEPLOY_CLOUDFLARE.md b/docs/DEPLOY_CLOUDFLARE.md
+index c68755a..f95fa93 100644
+--- a/docs/DEPLOY_CLOUDFLARE.md
++++ b/docs/DEPLOY_CLOUDFLARE.md
+@@ -21,7 +21,9 @@ The development client uses `http://localhost:3000/v1`. To point it at a differe
+ 5. Deploy. The Pages Function forwards `/v1/*` requests to that origin. The production client uses the same-origin `/v1` path by default.
+ 6. Open the Pages URL, sign in, start a session and verify that an answer syncs. After the first successful load, test an active session with the browser offline, then reconnect.
+ 
+-The service worker is generated during the production build. It caches the app shell and static assets after the first visit. IndexedDB stores downloaded sessions and queued answers on the device. Question illustrations are cached when available. New sessions and sign-in require a connection. The browser must reopen the app to retry if it was closed while offline. If browser storage is cleared, unsynced work is lost.
++The service worker is generated during the production build. It saves the app itself on the first visit; study packs and board artwork are saved when first used (the Science Class page can save all its packs at once). IndexedDB stores downloaded sessions, queued answers and a copy of read-only study data (news, book list, books already opened, question bank pages already viewed, help and lesson requests). Wallet, service orders, identity checks and staff pages are never copied.
++
++Offline, students can continue a session already started, submit it for later sync and read what they have opened before. Starting a new session, payments and services need a connection. Offline sign-in works after one online sign-in on the same device with "Remember this device" ticked. The browser must reopen the app to retry a sync if it was closed while offline. If browser storage is cleared, unsynced work is lost.
+ 
+ An optional build-time `VITE_API_URL` overrides the same-origin API path. Leave it unset when using the Pages Function or Worker.
+ 
