@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { day, label, Status, Tabs, Title, useResource } from './shared';
 
 export const NEWS_CATEGORIES = ['JAMB', 'WAEC', 'NECO', 'ADMISSION', 'SCHOLARSHIP', 'GENERAL'];
-type Post = { id: string; slug: string; title: string; category: string; summary: string; sourceName: string | null; sourceUrl: string | null; publishedAt: string; expiresAt: string | null };
+export type Post = { id: string; slug: string; title: string; category: string; summary: string; sourceName: string | null; sourceUrl: string | null; publishedAt: string; expiresAt: string | null };
 
 export function NewsPage() {
   const [category, setCategory] = useState('ALL');

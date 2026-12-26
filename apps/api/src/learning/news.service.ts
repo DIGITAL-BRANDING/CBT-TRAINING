@@ -25,8 +25,12 @@ function checkedSourceUrl(value?: string | null) {
 export class NewsService {
   constructor(private readonly db: PrismaService) {}
 
-  list(category?: string, search?: string) {
+  list(category?: string, search?: string, pageValue?: string, limitValue?: string) {
     if (category && !categories.includes(category as NewsCategory)) throw new BadRequestException('Choose a valid news category.');
+    const page = pageValue === undefined ? 1 : Number(pageValue);
+    const limit = limitValue === undefined ? 100 : Number(limitValue);
+    if (!Number.isInteger(page) || page < 1 || page > 100_000) throw new BadRequestException('Choose a valid news page.');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new BadRequestException('News page size must be from 1 to 100.');
     const term = search?.trim().slice(0, 100);
     const now = new Date();
     return this.db.educationNews.findMany({
@@ -39,7 +43,7 @@ export class NewsService {
         ],
         ...(category ? { category: category as NewsCategory } : {}),
       },
-      orderBy: { publishedAt: 'desc' }, take: 100,
+      orderBy: { publishedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
       select: { id: true, slug: true, title: true, category: true, summary: true, sourceName: true, sourceUrl: true, publishedAt: true, expiresAt: true },
     });
   }

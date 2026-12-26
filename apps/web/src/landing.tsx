@@ -8,6 +8,7 @@ import { isResultBoard } from './result-services';
 import { usePortalContent } from './PortalProvider';
 import { portalExams, type PortalExam } from './portal-content';
 import { ThemeSwitcher } from './ThemeSwitcher';
+import { NewsHighlights } from './learning/PublicNews';
 import './landing.css';
 import './learning/learning.css';
 
@@ -77,6 +78,7 @@ function Header({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Omit<Landi
         <button onClick={() => { close(); onExam('JAMB'); }}>JAMB</button>
         <a href="#/practice" onClick={close}>Practice</a>
         <a href="#/bank" onClick={close}>Question bank</a>
+        <a href="#/news" onClick={close}>News</a>
         <div className="landing-mobile-actions">
           <ThemeSwitcher compact/>
           {!signedIn && <button onClick={() => { close(); onSignIn(); }}>Sign in</button>}
@@ -158,6 +160,7 @@ export default function Landing(props: LandingProps) {
           <span className="area-card-arrow"><Icon name="arrow" size={16}/></span>
         </a>)}</div>
       </div></section>
+      <NewsHighlights/>
       {landing.showPopular && <section id="popular-subjects" className="landing-section popular-section"><div className="landing-wide">
         <div className="section-heading-row"><div><span className="landing-kicker">SUBJECT DIRECTORY</span><h2>Popular subjects</h2><p>Pick a subject to open its practice setup.</p></div></div>
         <div className="popular-grid">{displayedPopular.map(group => <article className="popular-card" key={group.board}>

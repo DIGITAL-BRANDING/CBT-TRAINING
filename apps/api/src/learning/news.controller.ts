@@ -17,8 +17,8 @@ const STAFF = [Role.ADMIN, Role.EDITOR] as const;
 export class NewsController {
   constructor(private readonly news: NewsService) {}
 
-  @Get() list(@Query('category') category?: string, @Query('search') search?: string) {
-    return this.news.list(category, search);
+  @Get() list(@Query('category') category?: string, @Query('search') search?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.news.list(category, search, page, limit);
   }
 
   /** Curated/official announcements may be posted by an upstream system using a dedicated secret. */

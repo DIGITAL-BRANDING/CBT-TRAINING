@@ -20,7 +20,7 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 import { HelpPage } from './learning/HelpPage';
 import { TeachersPage } from './learning/TeachersPage';
 import { LibraryPage } from './learning/LibraryPage';
-import { NewsPage } from './learning/NewsPage';
+import { PublicNewsPage } from './learning/PublicNews';
 import './workspace-navigation.css';
 import './wallet.css';
 
@@ -210,6 +210,11 @@ export default function App() {
       onWorkspace={() => navigate('overview')} onExam={selectExam} onPractice={selectExam}/>
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </>;
+  if (section === 'news') return <>
+    <PublicNewsPage signedIn={!!auth} onStart={() => openAuthMode('register', null)} onSignIn={openAuth}
+      onWorkspace={() => navigate(dashboardForRole(auth?.user.role))} onExam={selectExam}/>
+    {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
+  </>;
   if (section === 'board') return <div className="board-shell">
     <header className="board-header"><a className="board-brand" href="/"><BrandMark size={38}/><span>{settings.siteName} <small>Board workspace</small></span></a>
       <div className="board-header-actions"><ThemeSwitcher compact/>{auth ? <button className="button secondary" onClick={signOut}>Sign out</button> : <button className="button primary" onClick={openAuth}>Sign in</button>}</div>
@@ -238,7 +243,6 @@ export default function App() {
   else if (section === 'help') content = <HelpPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'teachers') content = <TeachersPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'library') content = <LibraryPage auth={auth} onAuth={openAuth} bookId={route.split('/')[1]}/>;
-  else if (section === 'news') content = <NewsPage/>;
   else if (section === 'pins') content = <ExamPinsPage auth={auth} onAuth={openAuth}/>;
   else if (section === 'vtu') content = <VtuPage category={route.split('/')[1]} auth={auth} onAuth={openAuth}/>;
   else if (section === 'identity') content = <IdentityServicesPage key={route} type={route.split('/')[1] as 'nin' | 'bvn' | undefined} auth={auth} onAuth={openAuth}/>;

@@ -93,7 +93,7 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
       </nav>
       <nav className="footer-column" aria-label="Explore"><h2>Explore</h2>
         {sectionLink('exam-boards', 'Exam boards')}
-        <a href="#/practice">Practice</a><a href="#/bank">Question bank</a><a href="#/results">My results</a>
+        <a href="#/practice">Practice</a><a href="#/bank">Question bank</a><a href="#/news">Education news</a><a href="#/results">My results</a>
         {landing.showHowItWorks && sectionLink('how-it-works', 'How it works')}
       </nav>
       <nav className="footer-column" aria-label="Support"><h2>Support</h2>
