@@ -3,6 +3,7 @@ import { api, messageOf } from './api';
 import { Empty, navigate } from './pages';
 import { editAnswer, finishLocalPractice, getSession, metaGet, metaPut, requestSubmit, saveSession, syncQueue } from './storage';
 import type { Answer, AuthState, Result, SavedSession, Session } from './types';
+import { readFeedbackLanguage } from './feedback-language';
 import { Modal } from './ui';
 import { Icon } from './visuals';
 
@@ -14,6 +15,7 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
   const [now, setNow] = useState(Date.now());
   const [confirm, setConfirm] = useState(false);
   const [working, setWorking] = useState(false);
+  const [checkedAnswers, setCheckedAnswers] = useState<Record<string, boolean>>({});
   const userId = auth?.user.id;
   useEffect(() => {
     if (!auth || !userId) { setLoading(false); return; }
@@ -53,6 +55,7 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
   const q = questions.length ? questions[Math.min(index, questions.length - 1)] : null;
   const change = useCallback(async (questionId: string, patch: Partial<Pick<Answer, 'optionLabel' | 'flagged'>>) => {
     if (!auth) return;
+    if ('optionLabel' in patch) setCheckedAnswers(current => ({ ...current, [questionId]: false }));
     try { await editAnswer(auth.user.id, id, questionId, patch); setError(''); void syncQueue(auth); }
     catch (e) { setError(messageOf(e)); }
   }, [auth, id]);
@@ -62,6 +65,7 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
   const flagged = saved ? questions.filter(x => !!saved.answers[x.id]?.flagged).length : 0;
   const locked = !saved || saved.pendingSubmit || seconds <= 0;
   const feedback = q && saved?.feedback[q.id];
+  const feedbackLanguage = saved?.session.feedbackLanguage ?? readFeedbackLanguage(auth?.user.id);
   useEffect(() => {
     if (!auth || !saved || !q || saved.result) return;
     const activeQuestion = q;
@@ -133,14 +137,15 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
       <h2>{q.stem}</h2>
       {q.imageUrl && <img className="question-image" src={q.imageUrl} alt="Question illustration"/>}
       <div className="options cbt-answer-list" role="radiogroup" aria-label="Answer options">{q.options.map(o => <button key={o.label} role="radio" aria-checked={answer?.optionLabel === o.label} disabled={locked} className={'option cbt-answer-option ' + (answer?.optionLabel === o.label ? 'chosen' : '')} onClick={() => { void change(q.id, { optionLabel: o.label }); }}><b>{o.label}</b><span className="cbt-answer-radio" aria-hidden="true"/><span className="cbt-answer-copy">{o.text}</span></button>)}</div>
-      {feedback && saved.session.mode === 'PRACTICE' && <p className={'feedback ' + (feedback.correct ? 'correct' : 'incorrect')}>{feedback.correct ? 'Correct!' : 'Correct answer: ' + feedback.correctLabel} {feedback.explanation}</p>}
-      {saved.session.mode === 'PRACTICE' && answer?.optionLabel && !feedback && <p className="notice">Feedback will appear after sync.</p>}
+      {saved.session.mode === 'PRACTICE' && answer?.optionLabel && <button className="button secondary cbt-check-answer" disabled={locked} onClick={() => setCheckedAnswers(current => ({ ...current, [q.id]: !current[q.id] }))}>{checkedAnswers[q.id] ? (feedbackLanguage === 'HA' ? 'Ɓoye amsa' : 'Hide answer') : (feedbackLanguage === 'HA' ? 'Duba amsa' : 'Check answer')}</button>}
+      {checkedAnswers[q.id] && feedback && saved.session.mode === 'PRACTICE' && <p className={'feedback ' + (feedback.correct ? 'correct' : 'incorrect')}>{feedback.correct ? (feedbackLanguage === 'HA' ? 'Daidai ne!' : 'Correct!') : (feedbackLanguage === 'HA' ? 'Amsar daidai ita ce: ' : 'Correct answer: ') + feedback.correctLabel}{feedbackLanguage === 'HA' && feedback.explanation ? ' ' + feedback.explanation : ''}</p>}
+      {checkedAnswers[q.id] && !feedback && saved.session.mode === 'PRACTICE' && <p className="notice">{!q.correctLabel ? (feedbackLanguage === 'HA' ? 'Ba a saka amsar wannan tambayar ba.' : 'This question does not have an answer key yet.') : (feedbackLanguage === 'HA' ? 'Ba a samu amsar tantancewa ba tukuna.' : 'Answer feedback is not available yet.')}</p>}
+      <div className="question-nav"><button className="button secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}><Icon name="chevron" size={17}/> Previous</button>
+        <button className="button primary" aria-label={index < questions.length - 1 ? 'Next question' : 'Finish practice and review answers'} onClick={() => index < questions.length - 1 ? setIndex(index + 1) : setConfirm(true)}>{index < questions.length - 1 ? 'Next' : 'Finish practice'} <Icon name="arrow" size={17}/></button></div>
       <div className="question-controls"><button className={'button secondary ' + (answer?.flagged ? 'flagged' : '')} disabled={locked} onClick={() => { void change(q.id, { flagged: !answer?.flagged }); }}><Icon name="flag" size={17}/>{answer?.flagged ? 'Flagged' : 'Flag'}</button>
         {answer?.optionLabel && <button className="text-button" disabled={locked} onClick={() => { void change(q.id, { optionLabel: null }); }}>Clear answer</button>}
       </div>
       <div className="cbt-keyboard-help"><strong>Keyboard shortcuts</strong><span><kbd>A–E</kbd> or <kbd>1–5</kbd> answer</span><span><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>F</kbd> flag</span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> submit</span></div>
-      <div className="question-nav"><button className="button secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous</button>
-        <button className="button primary" aria-label={index < questions.length - 1 ? 'Next question' : 'Finish practice and review answers'} onClick={() => index < questions.length - 1 ? setIndex(index + 1) : setConfirm(true)}>{index < questions.length - 1 ? 'Next' : 'Finish practice'} <Icon name="arrow" size={17}/></button></div>
     </div><section className="panel navigator cbt-question-navigator"><div className="cbt-navigator-heading"><div><h2>Attempted {answered} / {questions.length}</h2><p>Choose a question number to jump to it.</p></div><div className="legend"><span><i className="legend-answered"/>Answered</span><span><i className="legend-flag"/>Flagged</span><span><i className="legend-current"/>Current</span></div></div>
       {saved.session.subjects.map(s => <div className="nav-subject" key={s.code}><strong>{s.name}</strong><div className="number-grid">{s.questions.map(x => {
         const n = questions.findIndex(z => z.id === x.id), a = saved.answers[x.id];
@@ -187,6 +192,7 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
   const timeLabel = hours ? `${hours}h ${minutes}m ${seconds}s` : minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
   const speed = timeSpent ? (attempted / (timeSpent / 60)).toFixed(1) : '0.0';
   const review = result.review.filter(r => filter === 'ALL' || (filter === 'CORRECT' ? r.isCorrect : !r.isCorrect));
+  const feedbackLanguage = readFeedbackLanguage(auth.user.id);
   return <div className="content-page result-page"><div className="page-title"><span className="eyebrow">SESSION RESULT</span><h1>{result.exam} {result.mode === 'PRACTICE' ? 'practice' : 'exam'} result</h1><p>Review your score or open corrections to learn from each question.</p></div>
     {result.status === 'PROVISIONAL' && <p className="notice" role="status">Your result is available now. It will be confirmed with the server when your connection returns.</p>}
     {result.status === 'OFFLINE_SUBMITTED' && <p className="notice" role="status">This practice result is saved on this device.{result.review.some(item => !item.correctAnswer) ? ' Questions without an answer key are excluded from the score and marked in corrections.' : ''}</p>}
@@ -202,7 +208,7 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
     </> : <>
       <div className="section-heading"><div><h2>Corrections</h2><p>Open a question to see your answer, the correct answer and any explanation.</p></div><select aria-label="Filter corrections" value={filter} onChange={e => setFilter(e.target.value)}><option value="ALL">All answers</option><option value="CORRECT">Correct</option><option value="OTHER">Incorrect / unanswered</option></select></div>
       <div className="review-list">{review.map(r => <details className="panel review-item" key={r.questionId}><summary><span className={'review-badge ' + (r.isCorrect ? 'correct' : 'incorrect')}><Icon name={r.isCorrect ? 'check' : 'close'} size={16}/></span><span><small>{r.subject} · Question {r.position}</small><strong>{r.stem}</strong></span><Icon name="down" size={18}/></summary>
-        <div className="review-content">{r.imageUrl && <img className="question-image" src={r.imageUrl} alt="Question illustration"/>}<p>Your answer <b>{r.yourAnswer || 'Unanswered'}</b></p><p>Correct answer <b>{r.correctAnswer || '—'}</b></p>{r.explanation && <p>{r.explanation}</p>}</div>
+        <div className="review-content">{r.imageUrl && <img className="question-image" src={r.imageUrl} alt="Question illustration"/>}<p>Your answer <b>{r.yourAnswer || 'Unanswered'}</b></p><p>Correct answer <b>{r.correctAnswer || '—'}</b></p>{feedbackLanguage === 'HA' && r.explanation && <p>{r.explanation}</p>}</div>
       </details>)}</div>
     </>}
     <button className="button secondary" onClick={() => navigate('results')}>Back to results history</button>

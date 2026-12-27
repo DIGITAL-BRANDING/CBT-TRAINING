@@ -3,6 +3,8 @@ import { api, ApiError, messageOf } from './api';
 import { metaGet, metaPut, saveSession } from './storage';
 import { cacheQuestionImages } from './media';
 import type { AuthState, ExamBody, Feedback, HistoryItem, Mode, Option, Session, SessionSubject } from './types';
+import { readFeedbackLanguage, saveFeedbackLanguage } from './feedback-language';
+import type { FeedbackLanguage } from './feedback-language';
 import { Icon } from './visuals';
 import { StudyAreaPicker } from './StudyAreaPicker';
 import { hasStudyAreas, isGeneral, readStudyArea, rememberStudyArea, subjectsForArea, type PracticePreset, type StudyArea } from './study-areas';
@@ -167,6 +169,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   const [year, setYear] = useState<number | ''>('');
   const [yearOptions, setYearOptions] = useState<number[]>(fallbackQuestionYears);
   const [mode, setMode] = useState<Mode>('PRACTICE');
+  const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>(() => readFeedbackLanguage(auth?.user.id));
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [minutes, setMinutes] = useState(10);
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
@@ -182,6 +185,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
     setArea(preset?.area ?? readStudyArea(selectedExam)); setYear(''); setError(''); setOfflineStatus('');
     if (preset?.area && hasStudyAreas(selectedExam)) rememberStudyArea(selectedExam, preset.area);
   }, [selectedExam, preset]);
+  useEffect(() => { setFeedbackLanguage(readFeedbackLanguage(auth?.user.id)); }, [auth?.user.id]);
   useEffect(() => {
     let live = true;
     setOfflinePacksReady(false);
@@ -260,7 +264,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
     try {
       const startedAt = new Date();
       const id = crypto.randomUUID();
-      const session: Session = { sessionId: id, exam: prepared.pack.exam, mode: 'PRACTICE', startedAt: startedAt.toISOString(), deadline: new Date(startedAt.getTime() + prepared.pack.durationSec * 1000).toISOString(), durationSec: prepared.pack.durationSec, subjects: prepared.pack.subjects };
+      const session: Session = { sessionId: id, exam: prepared.pack.exam, mode: 'PRACTICE', startedAt: startedAt.toISOString(), deadline: new Date(startedAt.getTime() + prepared.pack.durationSec * 1000).toISOString(), durationSec: prepared.pack.durationSec, subjects: prepared.pack.subjects, feedbackLanguage };
       await saveSession(auth.user.id, session, [], true);
       navigate('session/' + id);
     } catch (e) { setError(messageOf(e)); }
@@ -288,7 +292,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
       const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: mode === 'PRACTICE' ? request : {
         exam: selectedExam, subjects, mode, shuffleQuestions, shuffleOptions,
       } });
-      await saveSession(auth.user.id, session);
+      await saveSession(auth.user.id, { ...session, feedbackLanguage: mode === 'PRACTICE' ? feedbackLanguage : 'EN' });
       navigate('session/' + session.sessionId);
     } catch (e) {
       const savedOffline = savedSettings;
@@ -324,9 +328,10 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
     </section>
     <section className="panel setup-panel cbt-session-settings"><div className="step-heading"><span>3</span><div><h2>Session settings</h2><p>Pick your question count, learning mode and time limit.</p></div></div>
       <div className="mode-grid">{(['PRACTICE', 'EXAM'] as Mode[]).map(m => <button key={m} className={'mode-card ' + (mode === m ? 'chosen' : '')} onClick={() => setMode(m)}>
-        <Icon name={m === 'PRACTICE' ? 'book' : 'clipboard'}/><span><strong>{m === 'PRACTICE' ? 'Practice mode' : 'Exam mode'}</strong><small>{m === 'PRACTICE' ? 'See feedback as you answer.' : 'Review answers after submitting.'}</small></span>
+        <Icon name={m === 'PRACTICE' ? 'book' : 'clipboard'}/><span><strong>{m === 'PRACTICE' ? 'Practice mode' : 'Exam mode'}</strong><small>{m === 'PRACTICE' ? 'Check an answer when you are ready.' : 'Review answers after submitting.'}</small></span>
       </button>)}</div>
       {mode === 'PRACTICE' && <>
+        <div className="field-row cbt-common-settings"><label>Answer feedback language<select value={feedbackLanguage} onChange={event => { const next = event.target.value as FeedbackLanguage; setFeedbackLanguage(next); saveFeedbackLanguage(auth?.user.id, next); }}><option value="EN">English</option><option value="HA">Hausa</option></select></label></div>
         <div className="field-row cbt-common-settings"><label>Question year<select value={year} onChange={e => setYear(e.target.value ? Number(e.target.value) : '')}><option value="">Choose a year</option>{yearOptions.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
           <label>Time limit<select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[10, 20, 30, 45, 60, 90, 120].map(n => <option key={n} value={n}>{n < 60 ? `${n} minutes` : n === 60 ? '1 hour' : n === 90 ? '1 hour 30 minutes' : '2 hours'}</option>)}</select></label></div>
         {subjects.length > 0 && <div className="cbt-subject-counts"><div className="cbt-settings-caption"><strong>Questions for each subject</strong><span>English supports up to 60; other subjects up to 40.</span></div>
