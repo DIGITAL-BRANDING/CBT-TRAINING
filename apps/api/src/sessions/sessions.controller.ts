@@ -15,6 +15,12 @@ export class SessionsController {
     return this.svc.start(u.id, dto);
   }
 
+  /** Creates a locally usable practice pack without opening a server exam session. */
+  @Post('offline-pack')
+  offlinePack(@Body() dto: StartSessionDto) {
+    return this.svc.offlinePack(dto);
+  }
+
   @Get()
   history(@CurrentUser() u: AuthUser) {
     return this.svc.history(u.id);

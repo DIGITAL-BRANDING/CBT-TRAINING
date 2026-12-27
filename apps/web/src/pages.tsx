@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, messageOf } from './api';
-import { saveSession } from './storage';
-import type { AuthState, ExamBody, Feedback, HistoryItem, Mode, Option, Session } from './types';
+import { metaGet, metaPut, saveSession } from './storage';
+import { cacheQuestionImages } from './media';
+import type { AuthState, ExamBody, Feedback, HistoryItem, Mode, Option, Session, SessionSubject } from './types';
 import { Icon } from './visuals';
 import { StudyAreaPicker } from './StudyAreaPicker';
 import { hasStudyAreas, isGeneral, readStudyArea, rememberStudyArea, subjectsForArea, type PracticePreset, type StudyArea } from './study-areas';
@@ -11,6 +12,8 @@ import { portalExams, type PortalExam } from './portal-content';
 
 export const navigate = (route: string) => { window.location.hash = '/' + route; };
 const fallbackQuestionYears = Array.from({ length: new Date().getFullYear() - 1977 }, (_, index) => new Date().getFullYear() - index);
+type PreparedOfflinePractice = { id: string; settingsKey: string; request: { exam: string; subjects: string[]; year?: number }; pack: { exam: string; mode: 'PRACTICE'; durationSec: number; subjects: SessionSubject[] }; savedAt: string };
+const offlinePracticesKey = (userId: string) => 'offline-practices:' + userId;
 export const examDetails: Record<string, { title: string; subtitle: string; tone: string; icon: string }> = {
   JAMB: { title: 'JAMB', subtitle: 'University entrance', tone: 'violet', icon: 'target' },
   WAEC: { title: 'WAEC', subtitle: 'Senior school certificate', tone: 'mint', icon: 'book' },
@@ -170,12 +173,20 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   const [shuffleOptions, setShuffleOptions] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [offlineStatus, setOfflineStatus] = useState('');
+  const [offlinePacks, setOfflinePacks] = useState<PreparedOfflinePractice[]>([]);
   useEffect(() => {
     const nextSubjects = initialSubjects();
     setSubjects(nextSubjects); setCounts(Object.fromEntries(nextSubjects.map(code => [code, code === 'ENG' ? 60 : 40])));
-    setArea(preset?.area ?? readStudyArea(selectedExam)); setYear(''); setError('');
+    setArea(preset?.area ?? readStudyArea(selectedExam)); setYear(''); setError(''); setOfflineStatus('');
     if (preset?.area && hasStudyAreas(selectedExam)) rememberStudyArea(selectedExam, preset.area);
   }, [selectedExam, preset]);
+  useEffect(() => {
+    let live = true;
+    if (!auth) { setOfflinePacks([]); return; }
+    void metaGet<PreparedOfflinePractice[]>(offlinePracticesKey(auth.user.id)).then(packs => { if (live) setOfflinePacks(packs ?? []); }).catch(() => {});
+    return () => { live = false; };
+  }, [auth?.user.id]);
   useEffect(() => {
     if (!auth) { setYearOptions(fallbackQuestionYears); return; }
     let live = true;
@@ -213,20 +224,63 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
     : mode === 'PRACTICE' && year === '' ? 'Choose a question year for Practice mode.'
     : '';
   const valid = !setupIssue;
-  async function start() {
+  const request = {
+    exam: selectedExam, subjects, mode: 'PRACTICE' as const, shuffleQuestions, shuffleOptions,
+    questionCounts: Object.fromEntries(subjects.map(code => [code, counts[code] ?? questionLimit(code)])),
+    durationMinutes: minutes, year: year === '' ? undefined : year,
+  };
+  const settingsKey = JSON.stringify([selectedExam, [...subjects].sort().map(code => [code, counts[code] ?? questionLimit(code)]), year, minutes, shuffleQuestions, shuffleOptions]);
+  async function prepareOffline() {
+    if (!auth || auth.offline || !navigator.onLine) { setOfflineStatus('Sign in while online to prepare an offline practice.'); return; }
+    if (!valid || mode !== 'PRACTICE') return;
+    setBusy(true); setError(''); setOfflineStatus('');
+    try {
+      const pack = await api<{ exam: string; mode: 'PRACTICE'; durationSec: number; subjects: SessionSubject[] }>('/sessions/offline-pack', { token: auth.token, method: 'POST', body: request, timeoutMs: 60000 });
+      const key = offlinePracticesKey(auth.user.id);
+      const existing = await metaGet<PreparedOfflinePractice[]>(key) ?? [];
+      const previous = existing.find(item => item.settingsKey === settingsKey);
+      const prepared: PreparedOfflinePractice = { id: previous?.id ?? crypto.randomUUID(), settingsKey, request: { exam: request.exam, subjects: [...request.subjects], ...(request.year ? { year: request.year } : {}) }, pack, savedAt: new Date().toISOString() };
+      const next = [prepared, ...existing.filter(item => item.id !== prepared.id)];
+      await metaPut(key, next);
+      setOfflinePacks(next);
+      const images = await cacheQuestionImages(pack).catch(() => null);
+      setOfflineStatus(images && images.saved === images.total ? 'Practice saved on this device. You can start it without internet.' : 'Practice saved. Some question images could not be saved and may need internet.');
+    } catch (e) { setError(messageOf(e)); }
+    finally { setBusy(false); }
+  }
+  async function startSavedOffline(prepared?: PreparedOfflinePractice) {
     if (!auth) { onAuth(); return; }
-    if (!valid) return;
-    if (auth.offline || !navigator.onLine) {
-      setError('Starting a new session needs internet. Sessions already started on this device are under My results.');
-      return;
-    }
+    if (!prepared) { setError('Choose a saved practice above, or connect and prepare these settings for offline use.'); return; }
     setBusy(true); setError('');
     try {
-      const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: {
-        exam: selectedExam, subjects, mode, shuffleQuestions, shuffleOptions, ...(mode === 'PRACTICE' ? {
-          questionCounts: Object.fromEntries(subjects.map(code => [code, counts[code] ?? questionLimit(code)])),
-          durationMinutes: minutes, year,
-        } : {})
+      const startedAt = new Date();
+      const id = crypto.randomUUID();
+      const session: Session = { sessionId: id, exam: prepared.pack.exam, mode: 'PRACTICE', startedAt: startedAt.toISOString(), deadline: new Date(startedAt.getTime() + prepared.pack.durationSec * 1000).toISOString(), durationSec: prepared.pack.durationSec, subjects: prepared.pack.subjects };
+      await saveSession(auth.user.id, session, [], true);
+      navigate('session/' + id);
+    } catch (e) { setError(messageOf(e)); }
+    finally { setBusy(false); }
+  }
+  async function removeSavedOffline(id: string) {
+    if (!auth) return;
+    try {
+      const key = offlinePracticesKey(auth.user.id);
+      const current = await metaGet<PreparedOfflinePractice[]>(key) ?? [];
+      const next = current.filter(item => item.id !== id);
+      await metaPut(key, next); setOfflinePacks(next);
+    } catch (e) { setError(messageOf(e)); }
+  }
+  async function start() {
+    if (!auth) { onAuth(); return; }
+    if (auth.offline || !navigator.onLine) {
+      if (mode !== 'PRACTICE') { setError('Exam mode needs a connection. You can start a saved practice above.'); return; }
+      await startSavedOffline(offlinePacks.find(item => item.settingsKey === settingsKey)); return;
+    }
+    if (!valid) return;
+    setBusy(true); setError('');
+    try {
+      const session = await api<Session>('/sessions', { token: auth.token, method: 'POST', body: mode === 'PRACTICE' ? request : {
+        exam: selectedExam, subjects, mode, shuffleQuestions, shuffleOptions,
       } });
       await saveSession(auth.user.id, session);
       navigate('session/' + session.sessionId);
@@ -234,6 +288,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   }
   return <div className="content-page cbt-setup-page">
     <div className="page-title"><span className="eyebrow">CBT PRACTICE SETUP</span><h1>Set up your CBT session</h1><p>Choose your exam board, subjects, question year and session pace.</p></div>
+    {auth && offlinePacks.length > 0 && <section className="panel offline-practice-list"><strong>Saved offline practices</strong>{offlinePacks.map(prepared => <div className="offline-practice-card" key={prepared.id}><div><strong>{prepared.pack.exam} · {prepared.request.year || 'Practice'}</strong><p>{prepared.pack.subjects.map(subject => subject.name).join(', ')}</p><small>Saved {new Date(prepared.savedAt).toLocaleString()}</small></div><div className="offline-practice-actions"><button className="button primary" disabled={busy} onClick={() => { void startSavedOffline(prepared); }}>Start saved practice <Icon name="arrow" size={17}/></button><button className="button secondary" disabled={busy} onClick={() => { void removeSavedOffline(prepared.id); }}>Remove</button></div></div>)}</section>}
     <section className="panel setup-panel"><div className="step-heading"><span>1</span><div><h2>Exam board</h2><p>Choose the exam you are preparing for.</p></div></div>
       <div className="exam-grid">{Object.keys(examDetails).map(code => <ExamCard key={code} code={code} selected={selectedExam === code} onClick={() => setSelectedExam(code)}/>)}</div>
     </section>
@@ -279,7 +334,8 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
       </>}
       {mode === 'EXAM' && <p className="notice">Exam mode uses the configured question counts and timer for {selectedExam}. JAMB needs four subjects including Use of English. If fewer published questions are available for a subject, the session will use the available questions.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="setup-footer"><span className={!valid ? 'setup-requirement' : ''} role={!valid ? 'status' : undefined}>{setupIssue || (mode === 'EXAM' ? `${subjects.length} subject${subjects.length === 1 ? '' : 's'} selected · exam timer starts when you begin` : 'Choose a year and subjects with published questions to continue.')}</span><button className="button primary" title={!valid ? setupIssue : undefined} disabled={!valid || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div>
+      {offlineStatus && <p className="notice" role="status">{offlineStatus}</p>}
+      <div className="setup-footer"><span className={!valid ? 'setup-requirement' : ''} role={!valid ? 'status' : undefined}>{setupIssue || (mode === 'EXAM' ? `${subjects.length} subject${subjects.length === 1 ? '' : 's'} selected · exam timer starts when you begin` : 'Choose a year and subjects with published questions to continue.')}</span><div className="setup-actions">{mode === 'PRACTICE' && <button className="button secondary" disabled={!valid || busy || !auth || auth.offline || !navigator.onLine} onClick={() => { void prepareOffline(); }}>{busy ? 'Preparing…' : 'Prepare offline practice'}</button>}<button className="button primary" title={!valid ? setupIssue : undefined} disabled={!valid || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div></div>
     </section>
   </div>;
 }

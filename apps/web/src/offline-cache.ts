@@ -8,7 +8,7 @@ const STORE = 'responses';
 
 const PUBLIC = [/^\/exam-bodies$/, /^\/news(\?|$)/, /^\/library\/books$/, /^\/assist\/services$/, /^\/teachers(\?|$)/, /^\/pricing$/];
 const PERSONAL = [/^\/library\/mine$/, /^\/library\/books\/[^/]+\/read$/, /^\/questions(\?|$)/, /^\/questions\/years(\?|$)/,
-  /^\/assist\/requests$/, /^\/teachers\/lessons$/];
+  /^\/assist\/requests$/, /^\/teachers\/lessons$/, /^\/notifications$/];
 
 /** Where a response is kept, or null if it must not be saved. */
 export function cacheKey(path: string, userId?: string): string | null {

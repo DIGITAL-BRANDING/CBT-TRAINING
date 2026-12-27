@@ -100,9 +100,62 @@ export class SessionsService {
         name: p.subject.name,
         questions: p.ids.map((id) => {
           const q = byId.get(id);
-          return { id, position: posOf.get(id), stem: q.stem, imageUrl: q.imageUrl, ...(q.source === STARTER_SOURCE ? { isStarter: true } : {}), options: q.options.map(({ label, text }) => ({ label, text })) };
+          return { id, position: posOf.get(id), stem: q.stem, imageUrl: q.imageUrl, ...(q.source === STARTER_SOURCE ? { isStarter: true } : {}), options: q.options.map(({ label, text }) => ({ label, text })), ...(session.mode === SessionMode.PRACTICE ? { correctLabel: q.options.find((option) => option.isCorrect)?.label ?? null, explanation: q.explanation } : {}) };
         }),
       })),
+    };
+  }
+
+  /** Fetches questions for an offline practice pack. Exam answers are never returned. */
+  async offlinePack(dto: StartSessionDto) {
+    if (dto.mode !== SessionMode.PRACTICE) throw new BadRequestException('Only practice sessions can be prepared for offline use.');
+    const exam = dto.exam.toUpperCase();
+    const rule = EXAM_RULES[exam];
+    if (!rule) throw new BadRequestException(`Unsupported exam "${dto.exam}"`);
+    const body = await this.prisma.examBody.findUnique({ where: { code: exam }, include: { subjects: true } });
+    if (!body) throw new NotFoundException(`${exam} is not set up yet`);
+    const codes = [...new Set(dto.subjects.map((s) => s.toUpperCase()))];
+    if (codes.length < rule.minSubjects || codes.length > rule.maxSubjects) throw new BadRequestException(`${exam} needs ${rule.minSubjects === rule.maxSubjects ? rule.minSubjects : `${rule.minSubjects}-${rule.maxSubjects}`} subject(s)`);
+    for (const c of rule.compulsory ?? []) if (!codes.includes(c)) throw new BadRequestException(`${c} is compulsory for ${exam}`);
+    const subjects = codes.map((code) => {
+      const subject = body.subjects.find((item) => item.code === code);
+      if (!subject) throw new BadRequestException(`Unknown subject "${code}" for ${exam}`);
+      return subject;
+    });
+    const picked: { subject: (typeof subjects)[number]; ids: string[] }[] = [];
+    for (const subject of subjects) {
+      const want = dto.questionCounts?.[subject.code] ?? dto.perSubject ?? (subject.code === 'ENG' ? 60 : 40);
+      const max = subject.code === 'ENG' ? 60 : 40;
+      if (!Number.isInteger(want) || want < 1 || want > max) throw new BadRequestException(`Question count for ${subject.name} must be between 1 and ${max}`);
+      const pool = await this.prisma.question.findMany({
+        where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED, ...(dto.year ? { year: dto.year } : {}) },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
+      });
+      if (!pool.length) throw new UnprocessableEntityException(`No published questions yet for ${subject.name}`);
+      const ids = pool.map((item) => item.id);
+      picked.push({ subject, ids: (dto.shuffleQuestions === false ? ids : shuffle(ids)).slice(0, want) });
+    }
+    const rows = picked.flatMap((item) => item.ids.map((id) => ({ id, subject: item.subject })));
+    const questions = await this.prisma.question.findMany({
+      where: { id: { in: rows.map((row) => row.id) } },
+      select: { id: true, stem: true, imageUrl: true, explanation: true, source: true, options: { orderBy: { label: 'asc' }, select: { label: true, text: true, isCorrect: true } } },
+    });
+    const byId = new Map(questions.map((question) => [question.id, question]));
+    const durationSec = dto.durationMinutes ? dto.durationMinutes * 60 : rule.durationSec;
+    let position = 0;
+    return {
+      exam, mode: SessionMode.PRACTICE, durationSec,
+      subjects: picked.map((item) => ({ code: item.subject.code, name: item.subject.name, questions: item.ids.flatMap((id) => {
+        const question = byId.get(id);
+        if (!question) return [];
+        position++;
+        const options = dto.shuffleOptions ? shuffle(question.options) : question.options;
+        return [{ id, position, stem: question.stem, imageUrl: question.imageUrl,
+          ...(question.source === STARTER_SOURCE ? { isStarter: true } : {}),
+          options: options.map(({ label, text }) => ({ label, text })),
+          correctLabel: options.find((option) => option.isCorrect)?.label ?? null,
+          explanation: question.explanation }];
+      }) })),
     };
   }
 
@@ -169,9 +222,10 @@ export class SessionsService {
       if (!subjects.has(row.subjectId)) {
         subjects.set(row.subjectId, { code: row.subject.code, name: row.subject.name, questions: [] });
       }
-      const { stem, imageUrl, options, source } = readSnapshot(row.snapshot, row.question);
+      const { stem, imageUrl, options, source, explanation } = readSnapshot(row.snapshot, row.question);
       subjects.get(row.subjectId).questions.push({
         id: row.questionId, stem, imageUrl, ...(source === STARTER_SOURCE ? { isStarter: true } : {}), options: options.map(({ label, text }) => ({ label, text })), position: row.position,
+        ...(data.mode === SessionMode.PRACTICE ? { correctLabel: options.find(option => option.isCorrect)?.label ?? null, explanation } : {}),
       });
     }
     return {

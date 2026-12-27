@@ -66,6 +66,14 @@ All amounts are in kobo and every payment comes from the student's wallet.
 - Help requests never ask for portal passwords.
 - Upload only books you wrote, are licensed to sell, or are free to share.
 
+## Offline study and alerts
+
+- Open the app online once to save its shell and the latest 100 published news summaries. The news page supports local search and category filters while offline. Links to the original publishers still need internet.
+- In CBT Practice, choose the exam, subjects, year and settings, then select **Prepare offline practice**. Saved sets are available through **Start saved practice** on the same device. You can remove a saved set when it is no longer needed. Question images are saved when available.
+- Practice feedback and results are calculated on the device immediately. Results for sessions started online are confirmed with the server after reconnection. A practice started from a prepared offline set stays on the device.
+- The notification bell checks for updates every 30 seconds while the app is open. Allow browser notifications when prompted for system alerts in a background tab. In-app popups work without that permission. Alerts when the app is fully closed require a push service, which is not configured here.
+- Wallet transfers, purchases and provider verification require a connection. They cannot be completed from saved study data.
+
 ## Limits
 
 - Files (up to 15 MB) are stored in the database. A large library will need object storage (for example Supabase Storage).

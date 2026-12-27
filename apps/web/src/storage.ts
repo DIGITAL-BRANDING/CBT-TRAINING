@@ -1,7 +1,7 @@
 import { api, ApiError, messageOf } from './api';
 import { batches, nextUpdatedAt, sameEdit } from './queue-utils';
 import { cacheQuestionImages } from './media';
-import type { Answer, AuthState, Feedback, QueueItem, Result, SavedSession, Session } from './types';
+import type { Answer, AuthState, Feedback, QueueItem, Result, Review, SavedSession, Session } from './types';
 
 const DB_NAME = 'kindness-student-v1';
 let opening: Promise<IDBDatabase> | undefined;
@@ -52,12 +52,12 @@ export async function listSessions(userId: string): Promise<SavedSession[]> {
   const all: SavedSession[] = await transaction(['sessions'], 'readonly', tx => req(tx.objectStore('sessions').getAll()));
   return all.filter(s => s.userId === userId).sort((a, b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
 }
-export async function saveSession(userId: string, session: Session, answers: Answer[] = []) {
+export async function saveSession(userId: string, session: Session, answers: Answer[] = [], offlinePractice = false) {
   const key = sessionKey(userId, session.sessionId);
   await transaction(['sessions'], 'readwrite', async tx => {
     const store = tx.objectStore('sessions');
     const previous: SavedSession | undefined = await req(store.get(key));
-    if (!previous) await req(store.put({ key, userId, session, answers: Object.fromEntries(answers.map(a => [a.questionId, a])), feedback: {}, pendingSubmit: false } satisfies SavedSession));
+    if (!previous) await req(store.put({ key, userId, session, answers: Object.fromEntries(answers.map(a => [a.questionId, a])), feedback: {}, pendingSubmit: false, offlinePractice } satisfies SavedSession));
   });
   changed();
   void cacheQuestionImages(session).catch(() => {});
@@ -71,9 +71,12 @@ export async function editAnswer(userId: string, id: string, questionId: string,
     const old = saved.answers[questionId];
     const answer: Answer = { questionId, optionLabel: old?.optionLabel ?? null, flagged: old?.flagged ?? false, ...patch, clientUpdatedAt: nextUpdatedAt(Date.now(), old?.clientUpdatedAt) };
     saved.answers[questionId] = answer;
-    delete saved.feedback[questionId];
+    const question = saved.session.subjects.flatMap(subject => subject.questions).find(item => item.id === questionId);
+    if (saved.session.mode === 'PRACTICE' && answer.optionLabel && question?.correctLabel) {
+      saved.feedback[questionId] = { questionId, correct: answer.optionLabel === question.correctLabel, correctLabel: question.correctLabel, explanation: question.explanation ?? null };
+    } else delete saved.feedback[questionId];
     await req(sessions.put(saved));
-    await req(outbox.put({ key: queueKey(userId, id, questionId), userId, sessionId: id, answer } satisfies QueueItem));
+    if (!saved.offlinePractice) await req(outbox.put({ key: queueKey(userId, id, questionId), userId, sessionId: id, answer } satisfies QueueItem));
   });
   changed();
 }
@@ -85,13 +88,47 @@ export async function requestSubmit(userId: string, id: string) {
   });
   changed();
 }
-export async function storeResult(userId: string, id: string, result: Result, warning?: string) {
+/** Calculate a practice result on the device, keeping server submissions queued for sync. */
+export async function finishLocalPractice(userId: string, id: string): Promise<boolean> {
+  const finished = await transaction(['sessions'], 'readwrite', async tx => {
+    const store = tx.objectStore('sessions');
+    const saved: SavedSession | undefined = await req(store.get(sessionKey(userId, id)));
+    if (!saved || saved.session.mode !== 'PRACTICE') return false;
+    if (saved.result) return true;
+    const questions = saved.session.subjects.flatMap(subject => subject.questions.map(question => ({ ...question, subject: subject.code })));
+    if (!questions.length || questions.some(question => !question.correctLabel)) return false;
+    const scores = new Map<string, { code: string; name: string; correct: number; total: number }>();
+    const review: Review[] = questions.map(question => {
+      const subject = saved.session.subjects.find(item => item.code === question.subject)!;
+      const answer = saved.answers[question.id];
+      const isCorrect = !!answer?.optionLabel && answer.optionLabel === question.correctLabel;
+      const score = scores.get(subject.code) || { code: subject.code, name: subject.name, correct: 0, total: 0 };
+      score.total++; if (isCorrect) score.correct++;
+      scores.set(subject.code, score);
+      return { position: question.position, questionId: question.id, subject: subject.code, stem: question.stem, imageUrl: question.imageUrl,
+        options: question.options, yourAnswer: answer?.optionLabel ?? null, correctAnswer: question.correctLabel ?? null,
+        isCorrect, flagged: answer?.flagged ?? false, explanation: question.explanation ?? null };
+    });
+    const subjects = [...scores.values()].map(item => ({ ...item, score: Math.round(item.correct / item.total * 100) }));
+    const provisional = !saved.offlinePractice;
+    saved.result = { sessionId: id, exam: saved.session.exam, mode: 'PRACTICE', status: provisional ? 'PROVISIONAL' : 'OFFLINE_SUBMITTED',
+      startedAt: saved.session.startedAt, submittedAt: new Date().toISOString(), totalScore: subjects.reduce((total, item) => total + item.score, 0),
+      maxScore: subjects.length * 100, subjects, review };
+    saved.pendingSubmit = provisional; saved.provisionalResult = provisional;
+    saved.syncError = provisional ? 'Result calculated on this device. It will be confirmed with the server when your connection is available.' : undefined;
+    await req(store.put(saved));
+    return true;
+  });
+  if (finished) changed();
+  return finished;
+}
+export async function storeResult(userId: string, id: string, result: Result, warning?: string, provisional = false) {
   await transaction(['sessions', 'outbox'], 'readwrite', async tx => {
     const sessions = tx.objectStore('sessions'), outbox = tx.objectStore('outbox');
     const saved: SavedSession | undefined = await req(sessions.get(sessionKey(userId, id)));
-    if (saved) { saved.result = result; saved.pendingSubmit = false; saved.syncError = warning; await req(sessions.put(saved)); }
+    if (saved) { saved.result = result; saved.pendingSubmit = provisional; saved.provisionalResult = provisional; saved.syncError = warning; await req(sessions.put(saved)); }
     const all: QueueItem[] = await req(outbox.getAll());
-    for (const item of all) if (item.userId === userId && item.sessionId === id) await req(outbox.delete(item.key));
+    if (!provisional) for (const item of all) if (item.userId === userId && item.sessionId === id) await req(outbox.delete(item.key));
   });
   changed();
 }
@@ -141,9 +178,9 @@ async function drain(auth: AuthState): Promise<string | null> {
     }
     const remaining = await queueFor(auth.user.id);
     for (const saved of await listSessions(auth.user.id)) {
-      if (!saved.pendingSubmit || saved.result || remaining.some(q => q.sessionId === saved.session.sessionId)) continue;
+      if (!saved.pendingSubmit || (saved.result && !saved.provisionalResult) || saved.offlinePractice || remaining.some(q => q.sessionId === saved.session.sessionId)) continue;
       const result = await api<Result>('/sessions/' + saved.session.sessionId + '/submit', { token: auth.token, method: 'POST', body: {} });
-      await storeResult(auth.user.id, saved.session.sessionId, result, saved.syncError);
+      await storeResult(auth.user.id, saved.session.sessionId, result, saved.syncError, false);
     }
     return null;
   } catch (error) {

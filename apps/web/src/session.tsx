@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, messageOf } from './api';
 import { Empty, navigate } from './pages';
-import { editAnswer, getSession, metaGet, metaPut, requestSubmit, saveSession, syncQueue } from './storage';
+import { editAnswer, finishLocalPractice, getSession, metaGet, metaPut, requestSubmit, saveSession, syncQueue } from './storage';
 import type { Answer, AuthState, Result, SavedSession, Session } from './types';
 import { Modal } from './ui';
 import { Icon } from './visuals';
@@ -42,7 +42,11 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
   }, [saved?.result, id]);
   useEffect(() => {
     if (auth && saved && !saved.pendingSubmit && !saved.result && now >= Date.parse(saved.session.deadline)) {
-      void requestSubmit(auth.user.id, id).then(() => syncQueue(auth)).catch(e => setError(messageOf(e)));
+      void (async () => {
+        if (await finishLocalPractice(auth.user.id, id)) { if (navigator.onLine && auth.token) void syncQueue(auth); return; }
+        await requestSubmit(auth.user.id, id);
+        await syncQueue(auth);
+      })().catch(e => setError(messageOf(e)));
     }
   }, [now, auth, saved, id]);
   const questions = useMemo(() => saved?.session.subjects.flatMap(s => s.questions.map(q => ({ ...q, subject: s.code }))) || [], [saved?.session]);
@@ -97,7 +101,12 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
   async function submit() {
     if (!auth) return;
     setWorking(true);
-    try { await requestSubmit(auth.user.id, id); setConfirm(false); const issue = await syncQueue(auth); if (issue) setError(issue); }
+    try {
+      setConfirm(false);
+      if (await finishLocalPractice(auth.user.id, id)) { if (navigator.onLine && auth.token) void syncQueue(auth); return; }
+      await requestSubmit(auth.user.id, id);
+      const issue = await syncQueue(auth); if (issue) setError(issue);
+    }
     catch (e) { setError(messageOf(e)); } finally { setWorking(false); }
   }
   if (!auth) return <div className="panel"><Empty title="Sign in to open this session" text="Your saved work is linked to your account." action={<button className="button primary" onClick={onAuth}>Sign in</button>}/></div>;
@@ -152,6 +161,8 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
   useEffect(() => {
     if (!auth) return;
     let live = true;
+    setError('');
+    const refreshLocal = () => { void getSession(auth.user.id, id).then(saved => { if (live && saved?.result) setResult(saved.result); }).catch(() => {}); };
     async function load() {
       try {
         const key = auth!.user.id + ':result:' + id;
@@ -161,7 +172,9 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
         await metaPut(key, remote); if (live) setResult(remote);
       } catch (e) { if (live) setError(messageOf(e)); }
     }
-    void load(); return () => { live = false; };
+    void load();
+    window.addEventListener('kindness-storage', refreshLocal);
+    return () => { live = false; window.removeEventListener('kindness-storage', refreshLocal); };
   }, [id, auth]);
   if (!auth) return <div className="panel"><Empty title="Sign in to see results" text="Results belong to your student account." action={<button className="button primary" onClick={onAuth}>Sign in</button>}/></div>;
   if (error) return <p className="error" role="alert">{error}</p>;
@@ -174,7 +187,9 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
   const timeLabel = hours ? `${hours}h ${minutes}m ${seconds}s` : minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
   const speed = timeSpent ? (attempted / (timeSpent / 60)).toFixed(1) : '0.0';
   const review = result.review.filter(r => filter === 'ALL' || (filter === 'CORRECT' ? r.isCorrect : !r.isCorrect));
-  return <div className="content-page result-page"><div className="page-title"><span className="eyebrow">SESSION RESULT</span><h1>{result.exam} practice result</h1><p>Your answers have been submitted. Review your score or open corrections to learn from each question.</p></div>
+  return <div className="content-page result-page"><div className="page-title"><span className="eyebrow">SESSION RESULT</span><h1>{result.exam} {result.mode === 'PRACTICE' ? 'practice' : 'exam'} result</h1><p>Review your score or open corrections to learn from each question.</p></div>
+    {result.status === 'PROVISIONAL' && <p className="notice" role="status">Your result is available now. It will be confirmed with the server when your connection returns.</p>}
+    {result.status === 'OFFLINE_SUBMITTED' && <p className="notice" role="status">This practice result is saved on this device.</p>}
     <div className="result-tabs" role="tablist" aria-label="Result sections"><button role="tab" aria-selected={view === 'SUMMARY'} className={view === 'SUMMARY' ? 'active' : ''} onClick={() => setView('SUMMARY')}>Result summary</button><button role="tab" aria-selected={view === 'CORRECTIONS'} className={view === 'CORRECTIONS' ? 'active' : ''} onClick={() => setView('CORRECTIONS')}>Corrections <span>{total}</span></button></div>
     {view === 'SUMMARY' ? <>
       <section className="panel result-summary-panel"><div className="result-rings">

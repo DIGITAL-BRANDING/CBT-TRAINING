@@ -45,6 +45,15 @@ self.addEventListener('activate', event => {
     })
   ]).then(() => self.clients.claim()));
 });
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const destination = new URL(event.notification.data?.href || '/', self.location.origin).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clients => {
+    const existing = clients.find(client => client.url.startsWith(self.location.origin));
+    if (existing) { await existing.navigate(destination); return existing.focus(); }
+    return self.clients.openWindow(destination);
+  }));
+});
 // ignoreVary: module scripts send an Origin header that the install request did not.
 const fromShell = path => caches.open(CACHE).then(cache => cache.match(path, { ignoreVary: true }));
 async function cacheFirst(cacheName, key, request) {
