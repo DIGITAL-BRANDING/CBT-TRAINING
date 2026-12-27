@@ -23,18 +23,18 @@ export default function SystemUpdatesPage() {
   async function publish(event) {
     event.preventDefault(); setBusy(true); setNotice(null);
     try {
-      const response = await client.postPage({ pageName: 'system-updates', data: { title, message, kind, href } });
+      const response = await client.getPage({ pageName: 'system-updates', method: 'post', data: { title, message, kind, href } });
       const data = response.data;
       if (data.error) { setNotice({ type: 'error', text: data.error }); return; }
-      setItems(data.items || []); setPush(data.push || null); setTitle(''); setMessage(''); setNotice({ type: 'success', text: 'Update published to the inbox and queued for subscribed devices.' });
-    } catch { setNotice({ type: 'error', text: 'The update could not be published. Please retry.' }); }
+      setItems(data.items || []); setPush(data.push || null); setTitle(''); setMessage(''); setNotice({ type: 'success', text: data.push?.devices ? `Published to the inbox and queued for ${data.push.devices} active devices.` : 'Published to the in-app inbox. No devices have enabled push notifications yet.' });
+    } catch { setNotice({ type: 'error', text: 'Could not confirm publication. Refresh and check Recent announcements before trying again.' }); }
     finally { setBusy(false); }
   }
 
   async function retryPush() {
     setBusy(true); setNotice(null);
     try {
-      const { data } = await client.postPage({ pageName: 'system-updates', data: { mode: 'retry-push' } });
+      const { data } = await client.getPage({ pageName: 'system-updates', method: 'post', data: { mode: 'retry-push' } });
       if (data.error) { setNotice({ type: 'error', text: data.error }); return; }
       setPush(data.push); setNotice({ type: 'success', text: `${data.retried || 0} failed deliveries queued for retry.` });
     } catch { setNotice({ type: 'error', text: 'Could not retry deliveries.' }); }

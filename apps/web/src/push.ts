@@ -3,6 +3,11 @@ import type { AuthState } from './types';
 
 type PushConfig = { enabled: boolean; publicKey: string | null };
 const OWNER = 'kindness-push-owner';
+const INVITE = 'kindness-push-invite:';
+export function pushInviteSeen(userId: string) { try { return sessionStorage.getItem(INVITE + userId) === '1'; } catch { return false; } }
+export function setPushInviteSeen(userId: string, seen: boolean) {
+  try { if (seen) sessionStorage.setItem(INVITE + userId, '1'); else sessionStorage.removeItem(INVITE + userId); } catch { /* Storage may be unavailable. */ }
+}
 const owner = () => { try { return localStorage.getItem(OWNER); } catch { return null; } };
 function setOwner(id: string | null) { try { if (id) localStorage.setItem(OWNER, id); else localStorage.removeItem(OWNER); } catch { /* Browser storage is unavailable. */ } }
 export function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext; }

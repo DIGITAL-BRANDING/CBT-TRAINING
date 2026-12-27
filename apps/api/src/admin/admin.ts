@@ -104,8 +104,14 @@ export async function mountAdminPanel(app: INestApplication) {
           const dto = plainToInstance(PublishNotificationDto, payload);
           const problems = await validate(dto, { whitelist: true });
           if (problems.length) return { error: problems.flatMap(problem => Object.values(problem.constraints || {})).join('. ') || 'Check the announcement and try again.' };
-          await notifications.publish(dto, context.currentAdmin.id);
-          return { items: await notifications.listRecent(), push: await push.summary(), saved: true };
+          try {
+            await notifications.publish(dto, context.currentAdmin.id);
+            return { items: await notifications.listRecent(), push: await push.summary(), saved: true };
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : 'Unknown publication error';
+            logger.error(`System update publication failed for staff ${context.currentAdmin.id}: ${reason}`);
+            return { error: 'The update could not be saved. Check the API Railway logs and try again.' };
+          }
         },
       },
       'aloc-import': {

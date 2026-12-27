@@ -23,7 +23,7 @@ import { TeachersPage } from './learning/TeachersPage';
 import { LibraryPage } from './learning/LibraryPage';
 import { PublicNewsPage } from './learning/PublicNews';
 import { NotificationCenter } from './NotificationCenter';
-import { disablePush } from './push';
+import { disablePush, setPushInviteSeen } from './push';
 import './workspace-navigation.css';
 import './wallet.css';
 
@@ -187,6 +187,7 @@ export default function App() {
     return [...merged.values()].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   }, [serverHistory, locals]);
   function signedIn(next: AuthState) {
+    setPushInviteSeen(next.user.id, false);
     writeAuth(next); setAuth(next); setAuthOpen(false);
     if (authDestination) navigate(authDestination);
     else if (route === 'landing' || route === 'board') navigate(dashboardForRole(next.user.role));
@@ -310,7 +311,7 @@ export default function App() {
         {content}
       </main>
     </div>
-    {auth && <NotificationCenter auth={auth}/>}
+    {auth && <NotificationCenter auth={auth} promptOnDashboard={section === dashboardForRole(auth.user.role)}/>}
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </div>;
 }

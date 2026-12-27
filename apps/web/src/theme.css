@@ -183,3 +183,29 @@
   .theme-switcher-toggle { min-height: 36px; padding: 7px 9px; }
   .theme-switcher-label,.theme-switcher-toggle strong { display: none; }
 }
+
+/* Keep news surfaces and their text paired in every theme. */
+.public-news-page .media-news-section { background: var(--theme-bg); }
+.public-news-page .media-news-card:not(.media-news-featured),
+.public-news-page .media-news-search label,
+.public-news-page .media-news-categories button:not(.selected),
+.public-news-page .media-news-empty,
+.public-news-page .media-news-status { background: var(--theme-surface); border-color: var(--theme-line); color: var(--theme-ink); }
+.public-news-page .media-news-card:not(.media-news-featured) h2,
+.public-news-page .media-news-empty h2,
+.public-news-page .media-news-cta h2 { color: var(--theme-ink); }
+.public-news-page .media-news-card:not(.media-news-featured) > p,
+.public-news-page .media-news-card:not(.media-news-featured) time,
+.public-news-page .media-news-card:not(.media-news-featured) .media-news-card-bottom > span,
+.public-news-page .media-news-empty p,
+.public-news-page .media-news-cta p { color: var(--theme-muted); }
+.public-news-page .media-news-search input { color: var(--theme-ink); }
+.public-news-page .media-news-card:not(.media-news-featured) .media-news-card-bottom { border-color: var(--theme-line); }
+.public-news-page .media-news-card:not(.media-news-featured) .media-news-card-bottom a { color: var(--primary-dark, #3218b3); }
+.public-news-page .media-news-card.media-news-featured { background: #21125b; border-color: #21125b; color: #fff; }
+.public-news-page .media-news-card.media-news-featured h2,
+.public-news-page .media-news-card.media-news-featured .media-news-card-bottom a { color: #fff; }
+.public-news-page .media-news-card.media-news-featured > p,
+.public-news-page .media-news-card.media-news-featured time,
+.public-news-page .media-news-card.media-news-featured .media-news-card-bottom > span { color: #e4e0f4; }
+.public-news-page .media-news-cta { background: var(--theme-soft); }

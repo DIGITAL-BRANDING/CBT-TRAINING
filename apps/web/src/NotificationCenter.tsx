@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { disablePush, enablePush, pushConfig, pushSupported, restorePush, testPush } from './push';
+import { disablePush, enablePush, pushConfig, pushInviteSeen, pushSupported, restorePush, setPushInviteSeen, testPush } from './push';
 import type { AuthState } from './types';
 import { Icon } from './visuals';
 import './notifications.css';
@@ -22,7 +22,7 @@ const when = (value: string) => {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
-export function NotificationCenter({ auth }: { auth: AuthState }) {
+export function NotificationCenter({ auth, promptOnDashboard = false }: { auth: AuthState; promptOnDashboard?: boolean }) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
@@ -32,8 +32,11 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
+  const [pushReady, setPushReady] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [error, setError] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
+  const inviteRef = useRef<HTMLDialogElement>(null);
 
   const refresh = useCallback(async (initial = false) => {
     try {
@@ -75,15 +78,24 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
     return () => window.clearInterval(interval);
   }, [refresh]);
   useEffect(() => {
-    if (!online || auth.offline || !auth.token || !pushSupported()) return;
+    if (!online || auth.offline || !auth.token) return;
     let active = true;
     void pushConfig(auth).then(async config => {
       if (!active) return;
       setPushKey(config.enabled ? config.publicKey : null);
-      if (config.enabled && await restorePush(auth) && active) setPushEnabled(true);
+      const enabled = config.enabled && pushSupported() ? await restorePush(auth) : false;
+      if (active) { setPushEnabled(enabled); setPushReady(!!config.enabled && !!config.publicKey); }
     }).catch(() => { /* The inbox remains available if push setup cannot be reached. */ });
     return () => { active = false; };
   }, [auth, online]);
+  useEffect(() => {
+    if (promptOnDashboard && pushSupported() && pushReady && !pushEnabled && online && !auth.offline && !pushInviteSeen(auth.user.id)) setInviteOpen(true);
+    else setInviteOpen(false);
+  }, [promptOnDashboard, pushReady, pushEnabled, online, auth.offline, auth.user.id]);
+  useEffect(() => {
+    const dialog = inviteRef.current;
+    if (inviteOpen && dialog && !dialog.open) dialog.showModal();
+  }, [inviteOpen]);
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (event: MessageEvent) => { if (event.data?.type === 'kindness-push') void refresh(); };
@@ -132,7 +144,10 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
   async function changePush(action: 'enable' | 'disable' | 'test') {
     setPushBusy(true); setPushMessage('');
     try {
-      if (action === 'enable' && pushKey) { await enablePush(auth, pushKey); setPushEnabled(true); setPushMessage('Push notifications are enabled on this device.'); }
+      if (action === 'enable' && pushKey) {
+        await enablePush(auth, pushKey); setPushEnabled(true); setPushMessage('Push notifications are enabled on this device.');
+        setPushInviteSeen(auth.user.id, true); setInviteOpen(false);
+      }
       if (action === 'disable') { await disablePush(auth); setPushEnabled(false); setPushMessage('Push notifications are disabled on this device.'); }
       if (action === 'test') { await testPush(auth); setPushMessage('Test notification sent to the browser push service.'); }
     } catch (reason) { setPushMessage(reason instanceof Error ? reason.message : 'Push setup could not be completed.'); }
@@ -140,8 +155,21 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
   }
 
   function closePopup() { setPopup(null); }
+  function dismissInvite() { setPushInviteSeen(auth.user.id, true); setInviteOpen(false); setPushMessage(''); }
 
   return <div className="notification-center" ref={panelRef}>
+    {inviteOpen && <dialog ref={inviteRef} className="push-invite" aria-labelledby="push-invite-title" onCancel={event => { event.preventDefault(); dismissInvite(); }}>
+      <span className="push-invite-icon"><Icon name="bell" size={25}/></span>
+      <h2 id="push-invite-title">Stay up to date</h2>
+      <p>Enable push notifications on this device to receive education news and platform updates, even when Kindness One is closed.</p>
+      {!pushSupported() && <p className="push-invite-note">This browser does not support push here. On iPhone or iPad, add Kindness One to the Home Screen and open it there.</p>}
+      {typeof Notification !== 'undefined' && Notification.permission === 'denied' && <p className="push-invite-note">Notifications are blocked. Allow them in your browser settings first.</p>}
+      {pushMessage && <p className="push-invite-note" role="status">{pushMessage}</p>}
+      <div className="push-invite-actions">
+        {pushSupported() && typeof Notification !== 'undefined' && Notification.permission !== 'denied' && <button className="push-invite-enable" disabled={pushBusy} onClick={() => { void changePush('enable'); }}>{pushBusy ? 'Enabling…' : 'Enable notifications'}</button>}
+        <button disabled={pushBusy} onClick={dismissInvite}>Not now</button>
+      </div>
+    </dialog>}
     <button className="notification-bell" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={open} onClick={() => { setOpen(value => !value); setPopup(null); }}>
       <Icon name="bell" size={20}/>{unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
     </button>
