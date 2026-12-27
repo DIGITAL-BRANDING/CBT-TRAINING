@@ -45,6 +45,17 @@ self.addEventListener('activate', event => {
     })
   ]).then(() => self.clients.claim()));
 });
+self.addEventListener('push', event => {
+  let payload;
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
+  const title = typeof payload.title === 'string' ? payload.title : 'Kindness One';
+  const href = typeof payload.href === 'string' && /^#\\/[a-z0-9/_-]*(?:\\?[a-z0-9=&_-]*)?$/i.test(payload.href) ? payload.href : '#/overview';
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(title, { body: typeof payload.body === 'string' ? payload.body : 'A new update is available.',
+      icon: '/icon-192.png', badge: '/icon-192.png', tag: 'kindness-' + (payload.id || 'update'), data: { href } }),
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => clients.forEach(client => client.postMessage({ type: 'kindness-push', id: payload.id })))
+  ]));
+});
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const destination = new URL(event.notification.data?.href || '/', self.location.origin).href;

@@ -15,9 +15,10 @@ export default function SystemUpdatesPage() {
   const [href, setHref] = useState('#/overview');
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [push, setPush] = useState(null);
   const client = new ApiClient();
 
-  useEffect(() => { client.getPage({ pageName: 'system-updates' }).then(response => setItems(response.data.items || [])).catch(() => setNotice({ type: 'error', text: 'Could not load recent updates. Refresh the page.' })); }, []);
+  useEffect(() => { client.getPage({ pageName: 'system-updates' }).then(response => { setItems(response.data.items || []); setPush(response.data.push || null); }).catch(() => setNotice({ type: 'error', text: 'Could not load recent updates. Refresh the page.' })); }, []);
 
   async function publish(event) {
     event.preventDefault(); setBusy(true); setNotice(null);
@@ -25,8 +26,18 @@ export default function SystemUpdatesPage() {
       const response = await client.postPage({ pageName: 'system-updates', data: { title, message, kind, href } });
       const data = response.data;
       if (data.error) { setNotice({ type: 'error', text: data.error }); return; }
-      setItems(data.items || []); setTitle(''); setMessage(''); setNotice({ type: 'success', text: 'Update published. It will appear in users’ notification inbox and as a popup.' });
+      setItems(data.items || []); setPush(data.push || null); setTitle(''); setMessage(''); setNotice({ type: 'success', text: 'Update published to the inbox and queued for subscribed devices.' });
     } catch { setNotice({ type: 'error', text: 'The update could not be published. Please retry.' }); }
+    finally { setBusy(false); }
+  }
+
+  async function retryPush() {
+    setBusy(true); setNotice(null);
+    try {
+      const { data } = await client.postPage({ pageName: 'system-updates', data: { mode: 'retry-push' } });
+      if (data.error) { setNotice({ type: 'error', text: data.error }); return; }
+      setPush(data.push); setNotice({ type: 'success', text: `${data.retried || 0} failed deliveries queued for retry.` });
+    } catch { setNotice({ type: 'error', text: 'Could not retry deliveries.' }); }
     finally { setBusy(false); }
   }
 
@@ -34,6 +45,11 @@ export default function SystemUpdatesPage() {
     <H2>System updates</H2>
     <Text mb="xl" color="grey60">Publish a short in-app announcement. Signed-in users receive it in their inbox and see one popup on their next active visit.</Text>
     {notice && <MessageBox mb="lg" variant={notice.type === 'error' ? 'danger' : 'success'} message={notice.text}/>}
+    {push && <Box mb="lg" variant="container"><H4>Push delivery</H4>
+      <Text>{push.configured ? 'Configured' : 'Not configured'} · {push.devices} active devices</Text>
+      <Text>{['PENDING', 'PROCESSING', 'DELIVERED', 'FAILED'].map(status => `${status}: ${push.statuses?.[status] || 0}`).join(' · ')}</Text>
+      <Button mt="md" variant="outlined" disabled={busy || !push.statuses?.FAILED} onClick={retryPush}>Retry failed deliveries</Button>
+    </Box>}
     <Box as="form" variant="container" onSubmit={publish}>
       <H4>New announcement</H4>
       <Box mb="lg"><label htmlFor="update-title">Title</label><input id="update-title" required minLength={4} maxLength={100} value={title} onChange={event => setTitle(event.target.value)} style={{ display: 'block', width: '100%', padding: 10, marginTop: 6 }}/></Box>

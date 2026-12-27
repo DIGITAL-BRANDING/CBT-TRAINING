@@ -23,6 +23,7 @@ import { TEMPLATE_CSV } from '../import/import.template';
 import { PERMISSIONS } from '../common/permissions';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PublishNotificationDto } from '../notifications/notification.dto';
+import { PushService } from '../notifications/push.service';
 
 export const ADMIN_PATH = '/admin';
 
@@ -43,6 +44,7 @@ export async function mountAdminPanel(app: INestApplication) {
   const db = app.get(PrismaService);
   const pricing = app.get(PricingService, { strict: false });
   const notifications = app.get(NotificationsService, { strict: false });
+  const push = app.get(PushService, { strict: false });
   const componentLoader = new ComponentLoader();
   const components = registerComponents(componentLoader);
 
@@ -93,13 +95,17 @@ export async function mountAdminPanel(app: INestApplication) {
         handler: async (request: any, _response: unknown, context: any) => {
           const role = context.currentAdmin?.role;
           if (role !== 'ADMIN' && role !== 'EDITOR') return { error: 'Staff access is required.' };
-          if (request.method !== 'post') return { items: await notifications.listRecent() };
+          if (request.method !== 'post') return { items: await notifications.listRecent(), push: await push.summary() };
           const payload = request.payload || {};
+          if (payload.mode === 'retry-push') {
+            const result = await push.retryFailed();
+            return { items: await notifications.listRecent(), push: await push.summary(), ...result };
+          }
           const dto = plainToInstance(PublishNotificationDto, payload);
           const problems = await validate(dto, { whitelist: true });
           if (problems.length) return { error: problems.flatMap(problem => Object.values(problem.constraints || {})).join('. ') || 'Check the announcement and try again.' };
           await notifications.publish(dto, context.currentAdmin.id);
-          return { items: await notifications.listRecent(), saved: true };
+          return { items: await notifications.listRecent(), push: await push.summary(), saved: true };
         },
       },
       'aloc-import': {

@@ -70,6 +70,7 @@ model User {
   contactVerifications ContactVerification[]
   auditEvents          AuditEvent[]
   notificationReads    NotificationRead[]
+  pushSubscriptions    PushSubscription[]
   createdNotifications PlatformNotification[] @relation("NotificationAuthor")
 }
 
@@ -155,6 +156,7 @@ model PlatformNotification {
   createdById String?
   createdBy   User?              @relation("NotificationAuthor", fields: [createdById], references: [id], onDelete: SetNull)
   reads       NotificationRead[]
+  pushDeliveries PushDelivery[]
 
   @@index([createdAt])
   @@index([kind, createdAt])
@@ -170,6 +172,47 @@ model NotificationRead {
 
   @@id([notificationId, userId])
   @@index([userId, readAt])
+}
+
+enum PushDeliveryStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+}
+
+model PushSubscription {
+  id         String    @id @default(uuid())
+  userId     String
+  endpoint   String    @unique
+  p256dh     String
+  authKey    String
+  disabledAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries PushDelivery[]
+
+  @@index([userId, disabledAt])
+}
+
+model PushDelivery {
+  id             String             @id @default(uuid())
+  notificationId String
+  subscriptionId String
+  status         PushDeliveryStatus @default(PENDING)
+  attempts       Int                @default(0)
+  nextAttemptAt  DateTime           @default(now())
+  leaseUntil     DateTime?
+  deliveredAt    DateTime?
+  lastError      String?
+  createdAt      DateTime           @default(now())
+  notification   PlatformNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  subscription   PushSubscription     @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, subscriptionId])
+  @@index([status, nextAttemptAt])
+  @@index([status, leaseUntil])
 }
 
 enum WalletTransactionKind {

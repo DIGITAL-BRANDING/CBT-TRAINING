@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { disablePush, enablePush, pushConfig, pushSupported, restorePush, testPush } from './push';
 import type { AuthState } from './types';
 import { Icon } from './visuals';
 import './notifications.css';
@@ -27,7 +28,10 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
   const [open, setOpen] = useState(false);
   const [popup, setPopup] = useState<NotificationItem | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
-  const [permission, setPermission] = useState<NotificationPermission>(() => typeof Notification === 'undefined' ? 'denied' : Notification.permission);
+  const [pushKey, setPushKey] = useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
   const [error, setError] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -51,16 +55,6 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
       const recentUnread = !newest.read && Date.now() - Date.parse(newest.createdAt) < 24 * 60 * 60 * 1000;
       if (newest.id !== shown && (shown || (initial && recentUnread))) {
         setPopup(newest);
-        if (!initial && document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          try {
-            const options = { body: newest.message, tag: 'kindness-' + newest.id, data: { href: newest.href } };
-            const openUpdate = () => { window.focus(); if (newest.href?.startsWith('#/')) window.location.hash = newest.href.slice(1); };
-            if ('serviceWorker' in navigator) void navigator.serviceWorker.ready.then(registration => registration.showNotification(newest.title, options)).catch(() => {
-              const notice = new Notification(newest.title, options); notice.onclick = () => { openUpdate(); notice.close(); };
-            });
-            else { const notice = new Notification(newest.title, options); notice.onclick = () => { openUpdate(); notice.close(); }; }
-          } catch { /* In-page popup remains available if the browser blocks system alerts. */ }
-        }
         try { localStorage.setItem(key, newest.id); } catch { /* Avoid repeat popups where storage is available. */ }
       }
       else if (initial && !shown) {
@@ -79,6 +73,22 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
     void refresh(true);
     const interval = window.setInterval(() => { void refresh(); }, 30000);
     return () => window.clearInterval(interval);
+  }, [refresh]);
+  useEffect(() => {
+    if (!online || auth.offline || !auth.token || !pushSupported()) return;
+    let active = true;
+    void pushConfig(auth).then(async config => {
+      if (!active) return;
+      setPushKey(config.enabled ? config.publicKey : null);
+      if (config.enabled && await restorePush(auth) && active) setPushEnabled(true);
+    }).catch(() => { /* The inbox remains available if push setup cannot be reached. */ });
+    return () => { active = false; };
+  }, [auth, online]);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => { if (event.data?.type === 'kindness-push') void refresh(); };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, [refresh]);
   useEffect(() => {
     if (!popup) return;
@@ -119,24 +129,33 @@ export function NotificationCenter({ auth }: { auth: AuthState }) {
     catch { saveLocalReads(auth.user.id, [...localReads(auth.user.id), ...unread]); }
   }
 
-  async function openInbox() {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      try { setPermission(await Notification.requestPermission()); } catch { /* The in-app alert does not need browser permission. */ }
-    }
-    setOpen(value => !value); setPopup(null);
+  async function changePush(action: 'enable' | 'disable' | 'test') {
+    setPushBusy(true); setPushMessage('');
+    try {
+      if (action === 'enable' && pushKey) { await enablePush(auth, pushKey); setPushEnabled(true); setPushMessage('Push notifications are enabled on this device.'); }
+      if (action === 'disable') { await disablePush(auth); setPushEnabled(false); setPushMessage('Push notifications are disabled on this device.'); }
+      if (action === 'test') { await testPush(auth); setPushMessage('Test notification sent to the browser push service.'); }
+    } catch (reason) { setPushMessage(reason instanceof Error ? reason.message : 'Push setup could not be completed.'); }
+    finally { setPushBusy(false); }
   }
 
   function closePopup() { setPopup(null); }
 
   return <div className="notification-center" ref={panelRef}>
-    <button className="notification-bell" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={open} onClick={() => { void openInbox(); }}>
+    <button className="notification-bell" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={open} onClick={() => { setOpen(value => !value); setPopup(null); }}>
       <Icon name="bell" size={20}/>{unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
     </button>
     {open && <section className="notification-panel" aria-label="Notifications">
       <header><div><strong>Notifications</strong><small>{unreadCount ? `${unreadCount} unread` : 'You are all caught up'}</small></div>
         {unreadCount > 0 && <button className="notification-mark-all" onClick={() => { void markAllRead(); }}>Mark all read</button>}
       </header>
-      {permission === 'denied' && <p className="notification-status">Browser alerts are blocked. In-app notifications still work; allow notifications for this site in your browser settings to receive system alerts.</p>}
+      <div className="notification-push">
+        <strong>Device push notifications</strong>
+        <small>{!pushSupported() ? 'Use a supported browser. On iPhone or iPad, add the app to your Home Screen first.' : pushEnabled ? 'Enabled on this device' : 'Receive updates even when the app is closed.'}</small>
+        {pushSupported() && pushKey && <div>{pushEnabled ? <><button disabled={pushBusy || !online} onClick={() => { void changePush('test'); }}>Send test</button><button disabled={pushBusy} onClick={() => { void changePush('disable'); }}>Disable</button></> : <button disabled={pushBusy || !online || auth.offline} onClick={() => { void changePush('enable'); }}>Enable push</button>}</div>}
+        {typeof Notification !== 'undefined' && Notification.permission === 'denied' && <small>Allow notifications for this site in your browser settings to receive system alerts.</small>}
+        {pushMessage && <small role="status">{pushMessage}</small>}
+      </div>
       {error && <p className="notification-status" role="status">{error} <button onClick={() => { void refresh(); }}>Retry</button></p>}
       {(auth.offline || !online) && <p className="notification-status">Showing saved notifications. New updates will load when you reconnect.</p>}
       <div className="notification-list">{items.length ? items.map(item => <button key={item.id} className={'notification-item' + (item.read ? '' : ' unread')} onClick={() => { void markRead(item); }}>

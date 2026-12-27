@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PublishNotificationDto } from './notification.dto';
+import { queuePush } from './push-queue';
 
 @Injectable()
 export class NotificationsService {
@@ -41,10 +42,14 @@ export class NotificationsService {
   }
 
   async publish(dto: PublishNotificationDto, createdById?: string) {
-    return this.db.platformNotification.create({ data: {
-      title: dto.title.trim(), message: dto.message.trim(), kind: dto.kind,
-      href: dto.href?.trim() || null, createdById: createdById || null,
-    } });
+    return this.db.$transaction(async tx => {
+      const item = await tx.platformNotification.create({ data: {
+        title: dto.title.trim(), message: dto.message.trim(), kind: dto.kind,
+        href: dto.href?.trim() || null, createdById: createdById || null,
+      } });
+      await queuePush(tx, item.id);
+      return item;
+    });
   }
 
   listRecent() {
@@ -54,11 +59,15 @@ export class NotificationsService {
     });
   }
 
-  publishOnce(tx: Prisma.TransactionClient, dto: PublishNotificationDto, sourceKey: string, createdById?: string, expiresAt?: Date | null) {
-    return tx.platformNotification.upsert({
+  async publishOnce(tx: Prisma.TransactionClient, dto: PublishNotificationDto, sourceKey: string, createdById?: string, expiresAt?: Date | null) {
+    const existing = await tx.platformNotification.findUnique({ where: { sourceKey } });
+    if (existing) return existing;
+    const item = await tx.platformNotification.upsert({
       where: { sourceKey },
       create: { title: dto.title, message: dto.message, kind: dto.kind, href: dto.href || null, sourceKey, createdById: createdById || null, expiresAt: expiresAt || null },
       update: {},
     });
+    await queuePush(tx, item.id);
+    return item;
   }
 }
