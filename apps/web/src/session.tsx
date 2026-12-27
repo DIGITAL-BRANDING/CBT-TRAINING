@@ -140,7 +140,7 @@ export function SessionPage({ id, auth, onAuth }: { id: string; auth: AuthState 
       </div>
       <div className="cbt-keyboard-help"><strong>Keyboard shortcuts</strong><span><kbd>A–E</kbd> or <kbd>1–5</kbd> answer</span><span><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>F</kbd> flag</span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> submit</span></div>
       <div className="question-nav"><button className="button secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous</button>
-        <button className="button primary" onClick={() => index < questions.length - 1 ? setIndex(index + 1) : setConfirm(true)}>{index < questions.length - 1 ? 'Next question' : 'Review & submit'} <Icon name="arrow" size={17}/></button></div>
+        <button className="button primary" aria-label={index < questions.length - 1 ? 'Next question' : 'Finish practice and review answers'} onClick={() => index < questions.length - 1 ? setIndex(index + 1) : setConfirm(true)}>{index < questions.length - 1 ? 'Next' : 'Finish practice'} <Icon name="arrow" size={17}/></button></div>
     </div><section className="panel navigator cbt-question-navigator"><div className="cbt-navigator-heading"><div><h2>Attempted {answered} / {questions.length}</h2><p>Choose a question number to jump to it.</p></div><div className="legend"><span><i className="legend-answered"/>Answered</span><span><i className="legend-flag"/>Flagged</span><span><i className="legend-current"/>Current</span></div></div>
       {saved.session.subjects.map(s => <div className="nav-subject" key={s.code}><strong>{s.name}</strong><div className="number-grid">{s.questions.map(x => {
         const n = questions.findIndex(z => z.id === x.id), a = saved.answers[x.id];
@@ -189,7 +189,7 @@ export function ResultPage({ id, auth, onAuth }: { id: string; auth: AuthState |
   const review = result.review.filter(r => filter === 'ALL' || (filter === 'CORRECT' ? r.isCorrect : !r.isCorrect));
   return <div className="content-page result-page"><div className="page-title"><span className="eyebrow">SESSION RESULT</span><h1>{result.exam} {result.mode === 'PRACTICE' ? 'practice' : 'exam'} result</h1><p>Review your score or open corrections to learn from each question.</p></div>
     {result.status === 'PROVISIONAL' && <p className="notice" role="status">Your result is available now. It will be confirmed with the server when your connection returns.</p>}
-    {result.status === 'OFFLINE_SUBMITTED' && <p className="notice" role="status">This practice result is saved on this device.</p>}
+    {result.status === 'OFFLINE_SUBMITTED' && <p className="notice" role="status">This practice result is saved on this device.{result.review.some(item => !item.correctAnswer) ? ' Questions without an answer key are excluded from the score and marked in corrections.' : ''}</p>}
     <div className="result-tabs" role="tablist" aria-label="Result sections"><button role="tab" aria-selected={view === 'SUMMARY'} className={view === 'SUMMARY' ? 'active' : ''} onClick={() => setView('SUMMARY')}>Result summary</button><button role="tab" aria-selected={view === 'CORRECTIONS'} className={view === 'CORRECTIONS' ? 'active' : ''} onClick={() => setView('CORRECTIONS')}>Corrections <span>{total}</span></button></div>
     {view === 'SUMMARY' ? <>
       <section className="panel result-summary-panel"><div className="result-rings">

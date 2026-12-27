@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, messageOf } from './api';
+import { api, ApiError, messageOf } from './api';
 import { metaGet, metaPut, saveSession } from './storage';
 import { cacheQuestionImages } from './media';
 import type { AuthState, ExamBody, Feedback, HistoryItem, Mode, Option, Session, SessionSubject } from './types';
@@ -175,6 +175,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   const [error, setError] = useState('');
   const [offlineStatus, setOfflineStatus] = useState('');
   const [offlinePacks, setOfflinePacks] = useState<PreparedOfflinePractice[]>([]);
+  const [offlinePacksReady, setOfflinePacksReady] = useState(false);
   useEffect(() => {
     const nextSubjects = initialSubjects();
     setSubjects(nextSubjects); setCounts(Object.fromEntries(nextSubjects.map(code => [code, code === 'ENG' ? 60 : 40])));
@@ -183,8 +184,9 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   }, [selectedExam, preset]);
   useEffect(() => {
     let live = true;
-    if (!auth) { setOfflinePacks([]); return; }
-    void metaGet<PreparedOfflinePractice[]>(offlinePracticesKey(auth.user.id)).then(packs => { if (live) setOfflinePacks(packs ?? []); }).catch(() => {});
+    setOfflinePacksReady(false);
+    if (!auth) { setOfflinePacks([]); setOfflinePacksReady(true); return; }
+    void metaGet<PreparedOfflinePractice[]>(offlinePracticesKey(auth.user.id)).then(packs => { if (live) { setOfflinePacks(packs ?? []); setOfflinePacksReady(true); } }).catch(() => { if (live) setOfflinePacksReady(true); });
     return () => { live = false; };
   }, [auth?.user.id]);
   useEffect(() => {
@@ -230,6 +232,9 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
     durationMinutes: minutes, year: year === '' ? undefined : year,
   };
   const settingsKey = JSON.stringify([selectedExam, [...subjects].sort().map(code => [code, counts[code] ?? questionLimit(code)]), year, minutes, shuffleQuestions, shuffleOptions]);
+  const offlineMode = !!auth && (auth.offline || !navigator.onLine);
+  const savedSettings = offlinePacks.find(item => item.settingsKey === settingsKey);
+  const canStart = offlineMode ? offlinePacksReady && mode === 'PRACTICE' && !!savedSettings : valid;
   async function prepareOffline() {
     if (!auth || auth.offline || !navigator.onLine) { setOfflineStatus('Sign in while online to prepare an offline practice.'); return; }
     if (!valid || mode !== 'PRACTICE') return;
@@ -272,6 +277,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
   }
   async function start() {
     if (!auth) { onAuth(); return; }
+    if (!offlinePacksReady && (auth.offline || !navigator.onLine)) { setError('Loading saved offline practices. Please try again in a moment.'); return; }
     if (auth.offline || !navigator.onLine) {
       if (mode !== 'PRACTICE') { setError('Exam mode needs a connection. You can start a saved practice above.'); return; }
       await startSavedOffline(offlinePacks.find(item => item.settingsKey === settingsKey)); return;
@@ -284,7 +290,11 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
       } });
       await saveSession(auth.user.id, session);
       navigate('session/' + session.sessionId);
-    } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+    } catch (e) {
+      const savedOffline = savedSettings;
+      if (savedOffline && ((e instanceof ApiError && e.unreachable) || !navigator.onLine)) await startSavedOffline(savedOffline);
+      else setError(messageOf(e));
+    } finally { setBusy(false); }
   }
   return <div className="content-page cbt-setup-page">
     <div className="page-title"><span className="eyebrow">CBT PRACTICE SETUP</span><h1>Set up your CBT session</h1><p>Choose your exam board, subjects, question year and session pace.</p></div>
@@ -335,7 +345,7 @@ export function PracticePage({ catalog, selectedExam, setSelectedExam, preset, a
       {mode === 'EXAM' && <p className="notice">Exam mode uses the configured question counts and timer for {selectedExam}. JAMB needs four subjects including Use of English. If fewer published questions are available for a subject, the session will use the available questions.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {offlineStatus && <p className="notice" role="status">{offlineStatus}</p>}
-      <div className="setup-footer"><span className={!valid ? 'setup-requirement' : ''} role={!valid ? 'status' : undefined}>{setupIssue || (mode === 'EXAM' ? `${subjects.length} subject${subjects.length === 1 ? '' : 's'} selected · exam timer starts when you begin` : 'Choose a year and subjects with published questions to continue.')}</span><div className="setup-actions">{mode === 'PRACTICE' && <button className="button secondary" disabled={!valid || busy || !auth || auth.offline || !navigator.onLine} onClick={() => { void prepareOffline(); }}>{busy ? 'Preparing…' : 'Prepare offline practice'}</button>}<button className="button primary" title={!valid ? setupIssue : undefined} disabled={!valid || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div></div>
+      <div className="setup-footer"><span className={!canStart ? 'setup-requirement' : ''} role={!canStart ? 'status' : undefined}>{offlineMode ? savedSettings ? 'Saved practice is ready to start on this device.' : 'Connect and prepare this practice for offline use first, or start a saved practice above.' : setupIssue || (mode === 'EXAM' ? `${subjects.length} subject${subjects.length === 1 ? '' : 's'} selected · exam timer starts when you begin` : 'Choose a year and subjects with published questions to continue.')}</span><div className="setup-actions">{mode === 'PRACTICE' && <button className="button secondary" disabled={!valid || busy || !auth || auth.offline || !navigator.onLine} onClick={() => { void prepareOffline(); }}>{busy ? 'Preparing…' : 'Prepare offline practice'}</button>}<button className="button primary" title={!canStart ? offlineMode ? 'Prepare this practice while online or select a saved practice.' : setupIssue : undefined} disabled={!canStart || busy} onClick={start}>{busy ? 'Starting…' : auth ? 'Start session' : 'Sign in to start'} <Icon name="arrow" size={18}/></button></div></div>
     </section>
   </div>;
 }

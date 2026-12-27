@@ -96,15 +96,19 @@ export async function finishLocalPractice(userId: string, id: string): Promise<b
     if (!saved || saved.session.mode !== 'PRACTICE') return false;
     if (saved.result) return true;
     const questions = saved.session.subjects.flatMap(subject => subject.questions.map(question => ({ ...question, subject: subject.code })));
-    if (!questions.length || questions.some(question => !question.correctLabel)) return false;
+    if (!questions.length) return false;
     const scores = new Map<string, { code: string; name: string; correct: number; total: number }>();
     const review: Review[] = questions.map(question => {
       const subject = saved.session.subjects.find(item => item.code === question.subject)!;
       const answer = saved.answers[question.id];
       const isCorrect = !!answer?.optionLabel && answer.optionLabel === question.correctLabel;
-      const score = scores.get(subject.code) || { code: subject.code, name: subject.name, correct: 0, total: 0 };
-      score.total++; if (isCorrect) score.correct++;
-      scores.set(subject.code, score);
+      // An imported item without an answer key cannot be graded on the device.
+      // Leave it visible in review, but exclude it from the scored denominator.
+      if (question.correctLabel) {
+        const score = scores.get(subject.code) || { code: subject.code, name: subject.name, correct: 0, total: 0 };
+        score.total++; if (isCorrect) score.correct++;
+        scores.set(subject.code, score);
+      }
       return { position: question.position, questionId: question.id, subject: subject.code, stem: question.stem, imageUrl: question.imageUrl,
         options: question.options, yourAnswer: answer?.optionLabel ?? null, correctAnswer: question.correctLabel ?? null,
         isCorrect, flagged: answer?.flagged ?? false, explanation: question.explanation ?? null };
@@ -115,7 +119,10 @@ export async function finishLocalPractice(userId: string, id: string): Promise<b
       startedAt: saved.session.startedAt, submittedAt: new Date().toISOString(), totalScore: subjects.reduce((total, item) => total + item.score, 0),
       maxScore: subjects.length * 100, subjects, review };
     saved.pendingSubmit = provisional; saved.provisionalResult = provisional;
-    saved.syncError = provisional ? 'Result calculated on this device. It will be confirmed with the server when your connection is available.' : undefined;
+    const missingKeys = questions.some(question => !question.correctLabel);
+    saved.syncError = missingKeys
+      ? 'Some questions did not include an answer key. They are shown in review but excluded from your score.'
+      : provisional ? 'Result calculated on this device. It will be confirmed with the server when your connection is available.' : undefined;
     await req(store.put(saved));
     return true;
   });
