@@ -23,7 +23,7 @@ import { TeachersPage } from './learning/TeachersPage';
 import { LibraryPage } from './learning/LibraryPage';
 import { PublicNewsPage } from './learning/PublicNews';
 import { NotificationCenter } from './NotificationCenter';
-import { disablePush, setPushInviteSeen } from './push';
+import { setPushInviteSeen } from './push';
 import './workspace-navigation.css';
 import './wallet.css';
 
@@ -194,7 +194,6 @@ export default function App() {
     setAuthDestination(null);
   }
   function signOut() {
-    if (auth) void disablePush(auth).catch(() => {});
     if (auth) void api('/auth/logout', { token: auth.token, method: 'POST', body: { refreshToken: auth.refreshToken } }).catch(() => {});
     // Without offline sign-in there is no way back to this data offline, so do not leave it on the device.
     if (!hasOfflineLogin()) void clearPersonalResponses();
