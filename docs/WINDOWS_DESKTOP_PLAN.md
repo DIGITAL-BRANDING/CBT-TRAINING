@@ -53,7 +53,7 @@ The web logo is copied to `apps/desktop/assets/brand/kindness-one-logo.png`.
 - [x] Cache an exact online-started session and queue its answer result for sync after reconnecting.
 - [x] Add CBT keyboard navigation, answer selection, flags, submit confirmation and result corrections.
 
-The public desktop home opens CBT setup after student sign-in. Other public service cards show their development status. The CBT screen includes subject tabs, question navigation and a result summary with expandable corrections. Windows runtime verification is still pending.
+The public desktop home opens CBT setup after student sign-in. Its 22 services use compact cards, and unfinished services show their development status. CBT uses separate subject selection, settings, question, submission review and result screens. The question screen includes subject tabs and keyboard navigation. Results include expandable corrections. Windows runtime verification is still pending.
 
 ### Phase 3 — Role workspaces and services
 
@@ -61,11 +61,16 @@ The public desktop home opens CBT setup after student sign-in. Other public serv
 - Add wallet and services by calling existing API routes only.
 - Keep provider purchases online and preserve server-side idempotency/reconciliation.
 
+Desktop workspaces use the existing teacher, wallet and student-service endpoints. Teacher assessment is separate from student CBT. Service-order request IDs are retained on the device until a response or matching order is found. Wallet funding and payout endpoints generate their own references, so interrupted actions require a wallet-history review before another attempt. Guardian learner linking and cross-account progress require an API that is not currently available.
+
 ### Phase 4 — Release and maintenance
 
-- Produce signed Windows installer packages and a portable build if appropriate.
-- Add update checks, crash diagnostics that avoid personal data, and a release checklist.
-- Validate clean install, upgrade, offline practice, reconnect sync, sign-out and role access on Windows 10/11, plus the legacy feature set on Windows 8/8.1 if Phase 0 approves it.
+- [x] Add Windows installer and portable packaging, with signing support. A local unsigned MSIX and ZIP were generated successfully.
+- [x] Add configurable HTTPS update checks, checksum-verified downloads, local diagnostic codes and a release checklist in `WINDOWS_DESKTOP_RELEASE.md`.
+- [ ] Sign and validate a production installer using a trusted certificate and configure a live release feed.
+- [ ] Validate clean install, upgrade, offline practice, reconnect sync, sign-out and role access on Windows 10/11. Windows 8/8.1 remain outside the current Flutter target.
+
+The Windows x64 release build completed successfully. Production signing and installation testing remain pending.
 
 ## Setup commands
 
@@ -98,5 +103,5 @@ flutter run -d windows
 - `flutter` and `dart` resolve from `C:\flutter\bin`.
 - The user confirmed `flutter doctor -v` reports no issues and `flutter devices` lists Windows desktop on Windows 10, with Visual Studio Community 2026 and Windows 10 SDK installed.
 - The Flutter app has been scaffolded at `apps/desktop`; the user confirmed the create command completed successfully.
-- Dependency restore, analyzer and a Windows build need to be rerun from the user's working Command Prompt after these changes. Flutter CLI invocations in this Codex shell did not return output; no test or build result is claimed here.
+- The Windows x64 release build completed successfully. See the release guide for remaining installation and device checks.
 - The Windows 8/8.1 request is recorded as a compatibility requirement, not a confirmed support claim. The selected legacy runtime must receive a security review before it handles account, wallet, NIN or BVN flows.

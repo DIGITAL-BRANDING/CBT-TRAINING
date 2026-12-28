@@ -1,10 +1,22 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import '../models/app_user.dart';
 import '../services/api_client.dart';
 import '../services/offline_vault.dart';
+import '../services/desktop_notifications.dart';
 import 'cbt_screen.dart';
+import 'workspace_common.dart';
+import 'teacher_workspace.dart';
+import 'service_workspace.dart';
+import 'wallet_workspace.dart';
+import 'learning_workspace.dart';
+import 'release_centre.dart';
+import 'catalog_workspace.dart';
+import 'desktop_service_routes.dart';
+import 'support_contact.dart';
+import 'notification_center.dart';
 
 class WorkspaceScreen extends StatefulWidget {
   const WorkspaceScreen({
@@ -15,7 +27,7 @@ class WorkspaceScreen extends StatefulWidget {
     required this.themePreference,
     required this.onThemeChanged,
     required this.onSignOut,
-    this.openCbtPractice = false,
+    this.initialService,
   });
 
   final AuthSession session;
@@ -25,18 +37,58 @@ class WorkspaceScreen extends StatefulWidget {
   final ThemePreference themePreference;
   final ValueChanged<ThemePreference> onThemeChanged;
   final Future<void> Function() onSignOut;
-  final bool openCbtPractice;
+  final String? initialService;
 
   @override
   State<WorkspaceScreen> createState() => _WorkspaceScreenState();
 }
 
 class _WorkspaceScreenState extends State<WorkspaceScreen> {
-  late int _selected = widget.openCbtPractice && widget.user.role == 'STUDENT'
-      ? 1
-      : 0;
+  late final DesktopNotifications _notifications;
+  @override
+  void initState() {
+    super.initState();
+    _notifications = DesktopNotifications(
+      widget.api,
+      widget.session,
+      onNew: (title) {
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text('New notification: $title')));
+      },
+    );
+    unawaited(_startNotifications());
+  }
 
-  List<_Destination> get _destinations {
+  Future<void> _startNotifications() async {
+    await _notifications.start();
+    if (!mounted || _notifications.enabled || widget.session.isOffline) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_notifications.enabled) {
+        unawaited(askForDesktopAlerts(context, _notifications));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifications.dispose();
+    super.dispose();
+  }
+
+  bool _noticeDismissed = false;
+  late final DesktopServiceRoute? _route =
+      DesktopServiceRoute.routes[widget.initialService];
+  late int _selected = _initialIndex();
+
+  int _initialIndex() {
+    if (_route == null || !_route.roles.contains(widget.user.role)) return 0;
+    final index = _destinations.indexWhere((d) => d.title == _route.workspace);
+    return index < 0 ? 0 : index;
+  }
+
+  List<_Destination> get _roleDestinations {
     switch (widget.user.role) {
       case 'TEACHER':
         return const [
@@ -44,31 +96,38 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           _Destination('Teacher profile', Icons.assignment_ind_outlined),
           _Destination('Assessments', Icons.fact_check_outlined),
           _Destination('Lesson requests', Icons.people_alt_outlined),
-          _Destination(
-            'Services and wallet',
-            Icons.account_balance_wallet_outlined,
-          ),
+          _Destination('Services', Icons.miscellaneous_services_outlined),
+          _Destination('Wallet', Icons.account_balance_wallet_outlined),
+          _Destination('My service orders', Icons.receipt_long_outlined),
         ];
       case 'AGENT':
         return const [
           _Destination('Overview', Icons.space_dashboard_outlined),
           _Destination('Exam PINs', Icons.confirmation_number_outlined),
+          _Destination('JAMB services', Icons.school_outlined),
           _Destination('Result checks', Icons.verified_outlined),
           _Destination('VTU', Icons.signal_cellular_alt_outlined),
-          _Destination(
-            'Orders and wallet',
-            Icons.account_balance_wallet_outlined,
-          ),
+          _Destination('NIN verification', Icons.person_search_outlined),
+          _Destination('BVN verification', Icons.verified_user_outlined),
+          _Destination('Wallet', Icons.account_balance_wallet_outlined),
+          _Destination('My service orders', Icons.receipt_long_outlined),
         ];
       case 'GUARDIAN':
         return const [
           _Destination('Overview', Icons.space_dashboard_outlined),
-          _Destination('Learners', Icons.groups_outlined),
-          _Destination('Progress', Icons.insights_outlined),
-          _Destination(
-            'Orders and wallet',
-            Icons.account_balance_wallet_outlined,
-          ),
+          _Destination('Find a teacher', Icons.groups_outlined),
+          _Destination('My lesson requests', Icons.insights_outlined),
+          _Destination('Services', Icons.miscellaneous_services_outlined),
+          _Destination('Wallet', Icons.account_balance_wallet_outlined),
+          _Destination('My service orders', Icons.receipt_long_outlined),
+        ];
+      case 'ADMIN':
+      case 'EDITOR':
+        return const [
+          _Destination('Overview', Icons.space_dashboard_outlined),
+          _Destination('Services', Icons.miscellaneous_services_outlined),
+          _Destination('Wallet', Icons.account_balance_wallet_outlined),
+          _Destination('My service orders', Icons.receipt_long_outlined),
         ];
       default:
         return const [
@@ -77,18 +136,110 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           _Destination('Question bank', Icons.menu_book_outlined),
           _Destination('My results', Icons.bar_chart_outlined),
           _Destination('Science class', Icons.science_outlined),
-          _Destination(
-            'Services and wallet',
-            Icons.account_balance_wallet_outlined,
-          ),
+          _Destination('Find a teacher', Icons.groups_outlined),
+          _Destination('My lesson requests', Icons.people_alt_outlined),
+          _Destination('Services', Icons.miscellaneous_services_outlined),
+          _Destination('Wallet', Icons.account_balance_wallet_outlined),
+          _Destination('My service orders', Icons.receipt_long_outlined),
         ];
     }
+  }
+
+  List<_Destination> get _destinations {
+    final items = [..._roleDestinations];
+    const common = [
+      _Destination('Education news', Icons.newspaper_outlined),
+      _Destination('Books and resources', Icons.menu_book_outlined),
+      _Destination('Student help desk', Icons.support_agent_outlined),
+    ];
+    for (final item in common) {
+      if (!items.any((d) => d.title == item.title)) items.add(item);
+    }
+    final route = _route;
+    if (route != null &&
+        route.roles.contains(widget.user.role) &&
+        !items.any((d) => d.title == route.workspace)) {
+      items.add(_Destination(route.workspace, Icons.open_in_new));
+    }
+    return items;
+  }
+
+  Widget _workspacePage(_Destination destination) {
+    final access = WorkspaceAccess(widget.api, widget.session);
+    return switch (destination.title) {
+      'Teacher profile' => TeacherProfilePage(access: access),
+      'Assessments' => TeacherAssessmentPage(access: access),
+      'Lesson requests' => LessonRequestsPage(access: access, asTeacher: true),
+      'My lesson requests' => LessonRequestsPage(
+        access: access,
+        asTeacher: false,
+      ),
+      'Find a teacher' => TeacherDirectoryPage(access: access),
+      'Services' => ServiceHubPage(access: access),
+      'Exam PINs' => ServiceHubPage(access: access, only: 'PIN'),
+      'JAMB services' => ServiceHubPage(access: access, only: 'JAMB'),
+      'NIN verification' => ServiceHubPage(access: access, only: 'NIN'),
+      'BVN verification' => ServiceHubPage(access: access, only: 'BVN'),
+      'VTU' => ServiceHubPage(access: access, only: 'VTU'),
+      'Airtime' => ServiceHubPage(access: access, only: 'AIRTIME'),
+      'Data bundles' => ServiceHubPage(access: access, only: 'DATA'),
+      'Result checks' => const ResultChecksPage(),
+      'Wallet' => WalletPage(access: access),
+      'My service orders' => ServiceOrdersPage(access: access),
+      'Question bank' => QuestionBankPage(access: access),
+      'Science class' => ScienceClassPage(access: access),
+      'Education news' => EducationNewsPage(api: widget.api),
+      'Books and resources' => BooksPage(access: access),
+      'Student help desk' => HelpDeskPage(access: access),
+      'My results' => LocalResultsPage(
+        vault: widget.vault,
+        userId: widget.user.id,
+      ),
+      _ => _ComingSoon(destination: destination, role: widget.user.role),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final destinations = _destinations;
-    if (widget.user.role == 'STUDENT' && _selected == 1) {
+    if (_route != null &&
+        !_route.roles.contains(widget.user.role) &&
+        !_noticeDismissed) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Service access')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.manage_accounts_outlined, size: 42),
+                  const SizedBox(height: 12),
+                  Text(
+                    '${widget.initialService} is available to ${_route.roles.join(' or ')} accounts.',
+                    textAlign: TextAlign.center,
+                  ),
+                  Text('Signed in as ${widget.user.role}.'),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => setState(() => _noticeDismissed = true),
+                    child: const Text('Open workspace'),
+                  ),
+                  TextButton(
+                    onPressed: widget.onSignOut,
+                    child: const Text('Sign out'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (widget.user.role == 'STUDENT' &&
+        destinations[_selected].title == 'CBT Practice') {
       return Scaffold(
         body: SafeArea(
           child: CbtScreen(
@@ -104,9 +255,18 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       builder: (context, constraints) {
         final extendedRail = constraints.maxWidth >= 1120;
         return Scaffold(
+          floatingActionButton: SupportFloatingButton(
+            onRequestHelp: () {
+              final index = destinations.indexWhere(
+                (d) => d.title == 'Student help desk',
+              );
+              if (index >= 0) setState(() => _selected = index);
+            },
+          ),
           body: Row(
             children: [
               NavigationRail(
+                scrollable: true,
                 selectedIndex: _selected,
                 extended: extendedRail,
                 labelType: extendedRail
@@ -154,7 +314,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       label: Text(destination.title),
                     ),
                 ],
-                trailing: const Spacer(),
               ),
               const VerticalDivider(width: 1),
               Expanded(
@@ -162,6 +321,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                   children: [
                     _WorkspaceBar(
                       user: widget.user,
+                      notifications: _notifications,
+                      onOpenNotifications: () => openWorkspace(
+                        context,
+                        NotificationCenter(notifications: _notifications),
+                        'Notifications',
+                      ),
                       isOffline: widget.session.isOffline,
                       themePreference: widget.themePreference,
                       onThemeChanged: widget.onThemeChanged,
@@ -177,10 +342,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                                 onOpen: (index) =>
                                     setState(() => _selected = index),
                               )
-                            : _ComingSoon(
-                                destination: destinations[_selected],
-                                role: widget.user.role,
-                              ),
+                            : _workspacePage(destinations[_selected]),
                       ),
                     ),
                   ],
@@ -197,6 +359,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 class _WorkspaceBar extends StatelessWidget {
   const _WorkspaceBar({
     required this.user,
+    required this.notifications,
+    required this.onOpenNotifications,
     required this.isOffline,
     required this.themePreference,
     required this.onThemeChanged,
@@ -204,6 +368,8 @@ class _WorkspaceBar extends StatelessWidget {
   });
 
   final AppUser user;
+  final DesktopNotifications notifications;
+  final VoidCallback onOpenNotifications;
   final bool isOffline;
   final ThemePreference themePreference;
   final ValueChanged<ThemePreference> onThemeChanged;
@@ -232,6 +398,11 @@ class _WorkspaceBar extends StatelessWidget {
                 fontSize: 11,
               ),
             ),
+          ),
+          const ReleaseCentreButton(),
+          NotificationButton(
+            notifications: notifications,
+            onOpen: onOpenNotifications,
           ),
           PopupMenuButton<ThemePreference>(
             tooltip: 'Choose theme',

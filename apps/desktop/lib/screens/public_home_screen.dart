@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'release_centre.dart';
+import 'catalog_workspace.dart';
+import 'desktop_service_routes.dart';
+import 'support_contact.dart';
+import 'teacher_workspace.dart' show openWorkspace;
+import '../services/api_client.dart';
 
 import '../app_theme.dart';
 
@@ -12,14 +18,16 @@ class PublicHomeScreen extends StatelessWidget {
     required this.onThemeChanged,
     required this.onSignIn,
     required this.onRegister,
-    required this.onStartCbt,
+    required this.api,
+    required this.onOpenService,
   });
 
   final ThemePreference themePreference;
   final ValueChanged<ThemePreference> onThemeChanged;
   final VoidCallback onSignIn;
   final VoidCallback onRegister;
-  final VoidCallback onStartCbt;
+  final ApiClient api;
+  final ValueChanged<String> onOpenService;
 
   static const _sections = <_ServiceSection>[
     _ServiceSection('STUDY & LEARNING', [
@@ -162,21 +170,6 @@ class PublicHomeScreen extends StatelessWidget {
     ]),
   ];
 
-  static const _shortcuts = <(IconData, String, String)>[
-    (Icons.edit_note_rounded, 'CBT Practice', 'Practice and mock exams'),
-    (Icons.library_books_outlined, 'Question Bank', 'Past questions by year'),
-    (Icons.school_outlined, 'Teachers', 'Find learning support'),
-    (Icons.newspaper_outlined, 'Education News', 'Exam and admission updates'),
-    (
-      Icons.confirmation_number_outlined,
-      'Exam PINs',
-      'Tokens and result checks',
-    ),
-    (Icons.assignment_outlined, 'JAMB', 'Candidate services'),
-    (Icons.phone_android_outlined, 'VTU', 'Airtime and data'),
-    (Icons.badge_outlined, 'NIN / BVN', 'Identity verification'),
-  ];
-
   void _showUnderConstruction(BuildContext context, String feature) {
     showDialog<void>(
       context: context,
@@ -198,6 +191,9 @@ class PublicHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    floatingActionButton: SupportFloatingButton(
+      onRequestHelp: () => onOpenService('Student Help Desk'),
+    ),
     body: Column(
       children: [
         _menuBar(context),
@@ -205,11 +201,6 @@ class PublicHomeScreen extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= 1180;
-              final columns = constraints.maxWidth >= 900
-                  ? 3
-                  : constraints.maxWidth >= 590
-                  ? 2
-                  : 1;
               return SingleChildScrollView(
                 padding: EdgeInsets.symmetric(
                   horizontal: wide ? 42 : 22,
@@ -223,22 +214,20 @@ class PublicHomeScreen extends StatelessWidget {
                       children: [
                         _hero(context, wide),
                         const SizedBox(height: 26),
-                        _quickToolbar(context),
-                        const SizedBox(height: 24),
                         if (wide)
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
                                 flex: 7,
-                                child: _serviceCatalog(context, columns),
+                                child: _serviceCatalog(context),
                               ),
                               const SizedBox(width: 20),
                               Expanded(flex: 3, child: _sidePanel(context)),
                             ],
                           )
                         else ...[
-                          _serviceCatalog(context, columns),
+                          _serviceCatalog(context),
                           const SizedBox(height: 20),
                           _sidePanel(context),
                         ],
@@ -318,6 +307,7 @@ class PublicHomeScreen extends StatelessWidget {
               ),
             ],
             const Spacer(),
+            const ReleaseCentreButton(color: Colors.white70),
             PopupMenuButton<ThemePreference>(
               tooltip: 'Choose theme',
               initialValue: themePreference,
@@ -362,106 +352,6 @@ class PublicHomeScreen extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
               child: Text(compact ? 'Join' : 'Create account'),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-
-  Widget _quickToolbar(BuildContext context) => Container(
-    color: Theme.of(context).colorScheme.surfaceContainerLow,
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 1000
-            ? 3
-            : constraints.maxWidth >= 600
-            ? 2
-            : 1;
-        final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Quick links',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final shortcut in _shortcuts) ...[
-                  SizedBox(
-                    width: width,
-                    child: Card(
-                      margin: EdgeInsets.zero,
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => shortcut.$2 == 'CBT Practice'
-                            ? onStartCbt()
-                            : _showUnderConstruction(context, shortcut.$2),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 13,
-                            vertical: 11,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: _brand.withValues(alpha: .1),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(shortcut.$1, color: _brand),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      shortcut.$2,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    Text(
-                                      shortcut.$3,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const Icon(
-                                Icons.chevron_right_rounded,
-                                color: Color(0xFF76809A),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
             ),
           ],
         );
@@ -571,50 +461,63 @@ class PublicHomeScreen extends StatelessWidget {
     ),
   );
 
-  Widget _serviceCatalog(BuildContext context, int columns) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final section in _sections) ...[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12, top: 6),
-          child: Text(
-            section.title,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: _brand,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.2,
+  Widget _serviceCatalog(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final count = constraints.maxWidth >= 780
+          ? 3
+          : constraints.maxWidth >= 540
+          ? 2
+          : 1;
+      final width = (constraints.maxWidth - (count - 1) * 10) / count;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final section in _sections) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10, top: 6),
+              child: Text(
+                section.title,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: _brand,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
             ),
-          ),
-        ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: section.items.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: columns == 3
-                ? 1.25
-                : columns == 2
-                ? 1.45
-                : 2.0,
-          ),
-          itemBuilder: (context, index) {
-            final item = section.items[index];
-            final isCbt = item.title == 'CBT Practice & Exams';
-            return _ServiceTile(
-              item: item,
-              onTap: isCbt
-                  ? onStartCbt
-                  : () => _showUnderConstruction(context, item.title),
-              ready: isCbt,
-            );
-          },
-        ),
-        const SizedBox(height: 15),
-      ],
-    ],
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final item in section.items)
+                  SizedBox(
+                    width: width,
+                    child: _ServiceTile(
+                      item: item,
+                      action: item.title == 'Education News'
+                          ? 'Read news'
+                          : 'Sign in to open',
+                      onTap: () {
+                        if (item.title == 'Education News') {
+                          openWorkspace(
+                            context,
+                            EducationNewsPage(api: api),
+                            'Education news',
+                          );
+                        } else if (DesktopServiceRoute.routes.containsKey(
+                          item.title,
+                        )) {
+                          onOpenService(item.title);
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+          ],
+        ],
+      );
+    },
   );
 
   Widget _sidePanel(BuildContext context) => Column(
@@ -700,12 +603,12 @@ class PublicHomeScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Launching in stages',
+                'Explore services',
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
               ),
               const SizedBox(height: 8),
               Text(
-                'Every service tile is visible now. Select one to see its current development status.',
+                'Select a service to open it. Sign in to access your account and role workspace.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                   height: 1.45,
@@ -753,82 +656,73 @@ class _ServiceTile extends StatelessWidget {
   const _ServiceTile({
     required this.item,
     required this.onTap,
-    this.ready = false,
+    required this.action,
   });
   final _ServiceItem item;
   final VoidCallback onTap;
-  final bool ready;
+  final String action;
 
   @override
   Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: item.color.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(item.icon, color: item.color),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 84),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: item.color.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(11),
                 ),
-                const Spacer(),
-                const Icon(
-                  Icons.arrow_outward_rounded,
-                  size: 17,
-                  color: Color(0xFF7B8190),
-                ),
-              ],
-            ),
-            const SizedBox(height: 11),
-            Text(
-              item.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w800, height: 1.15),
-            ),
-            const SizedBox(height: 5),
-            Expanded(
-              child: Text(
-                item.description,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  height: 1.3,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                child: Icon(item.icon, color: item.color, size: 23),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      item.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      action,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: item.color,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Icon(
-                  ready
-                      ? Icons.play_circle_outline
-                      : Icons.construction_outlined,
-                  size: 14,
-                  color: item.color,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  ready ? 'Open CBT practice' : 'Under construction',
-                  style: TextStyle(
-                    color: item.color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ],
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 19,
+                color: Color(0xFF76809A),
+              ),
+            ],
+          ),
         ),
       ),
     ),

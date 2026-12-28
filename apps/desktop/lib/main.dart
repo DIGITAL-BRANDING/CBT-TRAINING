@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,10 +12,21 @@ import 'screens/workspace_screen.dart';
 import 'services/api_client.dart';
 import 'services/offline_vault.dart';
 import 'services/secure_session_store.dart';
+import 'services/local_diagnostics.dart';
+import 'services/desktop_releases.dart';
 import 'widgets/kindness_loading.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    LocalDiagnostics.record('flutter_error');
+    if (kDebugMode) FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    LocalDiagnostics.record('uncaught_async_error');
+    return !kDebugMode;
+  };
+  unawaited(DesktopReleases.checkInBackground());
   runApp(const KindnessOneDesktopApp());
 }
 
@@ -34,7 +48,7 @@ class _KindnessOneDesktopAppState extends State<KindnessOneDesktopApp> {
   bool _loading = true;
   bool _authOpen = false;
   bool _registerOnOpen = false;
-  bool _openCbtAfterAuth = false;
+  String? _serviceAfterAuth;
 
   @override
   void initState() {
@@ -136,7 +150,7 @@ class _KindnessOneDesktopAppState extends State<KindnessOneDesktopApp> {
     if (mounted)
       setState(() {
         _session = null;
-        _openCbtAfterAuth = false;
+        _serviceAfterAuth = null;
       });
   }
 
@@ -147,9 +161,9 @@ class _KindnessOneDesktopAppState extends State<KindnessOneDesktopApp> {
     });
   }
 
-  void _startCbtFromPublicHome() {
+  void _openServiceFromPublicHome(String service) {
     setState(() {
-      _openCbtAfterAuth = true;
+      _serviceAfterAuth = service;
       _authOpen = true;
       _registerOnOpen = false;
     });
@@ -158,7 +172,7 @@ class _KindnessOneDesktopAppState extends State<KindnessOneDesktopApp> {
   void _returnToPublicHome() {
     setState(() {
       _authOpen = false;
-      _openCbtAfterAuth = false;
+      _serviceAfterAuth = null;
     });
   }
 
@@ -190,7 +204,8 @@ class _KindnessOneDesktopAppState extends State<KindnessOneDesktopApp> {
                     onThemeChanged: _setTheme,
                     onSignIn: () => _openAuth(),
                     onRegister: () => _openAuth(register: true),
-                    onStartCbt: _startCbtFromPublicHome,
+                    api: _api,
+                    onOpenService: _openServiceFromPublicHome,
                   )
           : WorkspaceScreen(
               session: _session!,
@@ -199,7 +214,7 @@ class _KindnessOneDesktopAppState extends State<KindnessOneDesktopApp> {
               themePreference: _theme,
               onThemeChanged: _setTheme,
               onSignOut: _signOut,
-              openCbtPractice: _openCbtAfterAuth,
+              initialService: _serviceAfterAuth,
             ),
     );
   }
