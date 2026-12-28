@@ -45,6 +45,7 @@ export class SessionsService {
     // Sample PUBLISHED questions per subject (fine up to tens of thousands of rows per subject).
     const picked: { subject: (typeof subjects)[number]; ids: string[] }[] = [];
     for (const subject of subjects) {
+      const year = this.questionYear(dto, subject.code);
       const requestedPracticeCount = dto.mode === SessionMode.PRACTICE
         ? dto.questionCounts?.[subject.code] ?? dto.perSubject
         : undefined;
@@ -56,7 +57,7 @@ export class SessionsService {
         throw new BadRequestException(`Question count for ${subject.name} must be between 1 and ${maximum}`);
       }
       const pool = await this.prisma.question.findMany({
-        where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED, ...(dto.year ? { year: dto.year } : {}) },
+        where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED, ...(year ? { year } : {}) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: { id: true },
       });
@@ -106,9 +107,11 @@ export class SessionsService {
     };
   }
 
-  /** Fetches questions for an offline practice pack. Exam answers are never returned. */
+  /** Fetches a question pack for an explicitly requested offline practice or exam. */
   async offlinePack(dto: StartSessionDto) {
-    if (dto.mode !== SessionMode.PRACTICE) throw new BadRequestException('Only practice sessions can be prepared for offline use.');
+    if (dto.mode !== SessionMode.PRACTICE && dto.mode !== SessionMode.EXAM) {
+      throw new BadRequestException('Choose practice or exam mode for the offline pack.');
+    }
     const exam = dto.exam.toUpperCase();
     const rule = EXAM_RULES[exam];
     if (!rule) throw new BadRequestException(`Unsupported exam "${dto.exam}"`);
@@ -124,11 +127,17 @@ export class SessionsService {
     });
     const picked: { subject: (typeof subjects)[number]; ids: string[] }[] = [];
     for (const subject of subjects) {
-      const want = dto.questionCounts?.[subject.code] ?? dto.perSubject ?? (subject.code === 'ENG' ? 60 : 40);
-      const max = subject.code === 'ENG' ? 60 : 40;
-      if (!Number.isInteger(want) || want < 1 || want > max) throw new BadRequestException(`Question count for ${subject.name} must be between 1 and ${max}`);
+      const year = this.questionYear(dto, subject.code);
+      const requestedPracticeCount = dto.mode === SessionMode.PRACTICE
+        ? dto.questionCounts?.[subject.code] ?? dto.perSubject
+        : undefined;
+      const want = requestedPracticeCount ?? rule.perSubject?.[subject.code] ?? dto.perSubject ?? rule.defaultPerSubject;
+      const max = requestedPracticeCount !== undefined ? (subject.code === 'ENG' ? 60 : 40) : 100;
+      if (!Number.isInteger(want) || want < 1 || want > max) {
+        throw new BadRequestException(`Question count for ${subject.name} must be between 1 and ${max}`);
+      }
       const pool = await this.prisma.question.findMany({
-        where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED, ...(dto.year ? { year: dto.year } : {}) },
+        where: { subjectId: subject.id, status: QuestionStatus.PUBLISHED, ...(year ? { year } : {}) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
       });
       if (!pool.length) throw new UnprocessableEntityException(`No published questions yet for ${subject.name}`);
@@ -144,7 +153,7 @@ export class SessionsService {
     const durationSec = dto.durationMinutes ? dto.durationMinutes * 60 : rule.durationSec;
     let position = 0;
     return {
-      exam, mode: SessionMode.PRACTICE, durationSec,
+      exam, mode: dto.mode, durationSec,
       subjects: picked.map((item) => ({ code: item.subject.code, name: item.subject.name, questions: item.ids.flatMap((id) => {
         const question = byId.get(id);
         if (!question) return [];
@@ -153,6 +162,9 @@ export class SessionsService {
         return [{ id, position, stem: question.stem, imageUrl: question.imageUrl,
           ...(question.source === STARTER_SOURCE ? { isStarter: true } : {}),
           options: options.map(({ label, text }) => ({ label, text })),
+          // The offline exam runner needs this answer key to calculate its result
+          // without a server. The endpoint is authenticated and only returns a
+          // pack when the user explicitly asks to save one for this device.
           correctLabel: options.find((option) => option.isCorrect)?.label ?? null,
           explanation: question.explanation }];
       }) })),
@@ -239,7 +251,59 @@ export class SessionsService {
     };
   }
 
+  /** Returns an owner's exact in-progress session for encrypted local caching. */
+  async offlineSessionPack(userId: string, sessionId: string) {
+    const session = await this.owned(userId, sessionId);
+    if (session.status !== SessionStatus.IN_PROGRESS) {
+      throw new ConflictException('Only an in-progress session can be cached for offline use');
+    }
+    const data = await this.prisma.examSession.findUniqueOrThrow({
+      where: { id: sessionId },
+      include: {
+        examBody: true,
+        questions: {
+          orderBy: { position: 'asc' },
+          include: {
+            subject: true,
+            question: { include: { options: { orderBy: { label: 'asc' }, select: { label: true, text: true, isCorrect: true } } } },
+          },
+        },
+      },
+    });
+    const subjects = new Map<string, { code: string; name: string; questions: any[] }>();
+    for (const row of data.questions) {
+      if (!subjects.has(row.subjectId)) subjects.set(row.subjectId, { code: row.subject.code, name: row.subject.name, questions: [] });
+      const snapshot = readSnapshot(row.snapshot, row.question);
+      subjects.get(row.subjectId)!.questions.push({
+        id: row.questionId,
+        position: row.position,
+        stem: snapshot.stem,
+        imageUrl: snapshot.imageUrl,
+        options: snapshot.options.map(({ label, text }) => ({ label, text })),
+        correctLabel: snapshot.options.find((option) => option.isCorrect)?.label ?? null,
+        explanation: snapshot.explanation,
+      });
+    }
+    return {
+      sessionId,
+      exam: data.examBody.code,
+      mode: data.mode,
+      startedAt: data.startedAt,
+      deadline: new Date(data.startedAt.getTime() + data.durationSec * 1000),
+      durationSec: data.durationSec,
+      subjects: [...subjects.values()],
+    };
+  }
+
   // ---------------------------------------------------------------- internals
+
+  private questionYear(dto: StartSessionDto, subjectCode: string): number | undefined {
+    const year = dto.questionYears?.[subjectCode] ?? dto.year;
+    if (year !== undefined && (!Number.isInteger(year) || year < 1978 || year > 2100)) {
+      throw new BadRequestException(`Question year for ${subjectCode} must be between 1978 and 2100`);
+    }
+    return year;
+  }
 
   private async owned(userId: string, id: string) {
     const s = await this.prisma.examSession.findUnique({ where: { id } });

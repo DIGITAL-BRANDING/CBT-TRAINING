@@ -83,6 +83,8 @@ The PWA stores downloaded sessions and queued answers in IndexedDB. It retries s
 
 See [Cloudflare Pages deployment](docs/DEPLOY_CLOUDFLARE.md) and [Railway deployment](docs/DEPLOY_RAILWAY.md).
 
+The Flutter Windows client foundation, supported OS baseline, toolchain requirements and staged implementation plan are documented in [Windows desktop plan](docs/WINDOWS_DESKTOP_PLAN.md).
+
 ### Super admin
 
 `ADMIN` is the highest role. Set these in `apps/api/.env`:

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Auth, AuthUser, CurrentUser } from '../common/auth.decorators';
 import { StartSessionDto, SubmitDto, SyncAnswersDto } from './sessions.dto';
@@ -29,6 +29,12 @@ export class SessionsController {
   @Get(':id')
   resume(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.svc.resume(u.id, id);
+  }
+
+  /** A device may cache the exact session questions and answer key for an offline finish. */
+  @Get(':id/offline-pack') @Header('Cache-Control', 'private, no-store')
+  offlineSessionPack(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.offlineSessionPack(u.id, id);
   }
 
   @Put(':id/answers')
