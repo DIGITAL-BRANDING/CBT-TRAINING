@@ -1,0 +1,13 @@
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\KindnessOne.Legacy.csproj.AssemblyReference.cache
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\App.baml
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\App.g.cs
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\KindnessOne.Legacy_MarkupCompile.cache
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\MainWindow.baml
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\MainWindow.g.cs
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\KindnessOne.Legacy.g.resources
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\KindnessOne.Legacy.csproj.CoreCompileInputs.cache
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\bin\Release\KindnessOne.Legacy.exe
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\bin\Release\KindnessOne.Legacy.pdb
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\KindnessOne.Legacy.exe
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\obj\x86\Release\KindnessOne.Legacy.pdb
+E:\New folder\projects\CBT-TRAINING\apps\desktop-legacy\bin\Release\KindnessOne.Legacy.exe.config

@@ -1,0 +1,37 @@
+.downloads-page{min-height:100vh;background:var(--theme-bg);color:var(--theme-ink)}
+.downloads-header{background:var(--theme-surface);border-bottom:1px solid var(--theme-line)}
+.downloads-header-inner{width:min(1200px,calc(100% - 64px));min-height:72px;margin:auto;display:flex;align-items:center;gap:30px}
+.downloads-brand{display:flex;align-items:center;gap:9px;color:var(--theme-ink);text-decoration:none;font-size:21px;font-weight:780;white-space:nowrap}
+.downloads-header nav{display:flex;align-items:center;gap:6px;margin-left:auto}
+.downloads-header nav a{padding:10px 11px;color:var(--theme-ink);text-decoration:none;font-size:14px;font-weight:620}
+.downloads-header nav a:hover,.downloads-header nav a.current{color:#3827b8;background:#eeebfa}
+.downloads-header-actions{display:flex;align-items:center;gap:9px}
+.downloads-primary,.downloads-secondary{min-height:39px;padding:8px 13px;border:1px solid #3827b8;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.downloads-primary{background:#3827b8;color:#fff}.downloads-secondary{background:transparent;color:#3827b8}
+.downloads-content{width:min(1120px,calc(100% - 64px));margin:0 auto;padding:64px 0 74px}
+.downloads-intro{max-width:760px;margin:0 auto 34px;text-align:center}
+.downloads-eyebrow{font-size:12px;font-weight:780;letter-spacing:.12em;color:#4938c2}
+.downloads-intro h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.055em;line-height:1.08;margin:12px 0;color:var(--theme-ink)}
+.downloads-intro p{font-size:17px;line-height:1.6;color:var(--theme-muted);margin:0}
+.downloads-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.download-card{min-width:0;display:flex;flex-direction:column;padding:25px;border:1px solid var(--theme-line);background:var(--theme-surface);box-shadow:0 12px 32px #29223b0b}
+.download-card-heading{display:flex;align-items:center;justify-content:space-between}
+.download-card-icon{display:grid;place-items:center;width:46px;height:46px;background:#ece9fb;color:#3827b8}
+.download-card.teal .download-card-icon{background:#e5f4f1;color:#167b78}
+.download-architecture{font-size:11px;font-weight:800;letter-spacing:.12em;padding:6px 9px;background:#eeebfa;color:#4938c2}
+.download-card.teal .download-architecture{background:#e5f4f1;color:#167b78}
+.download-card h2{font-size:25px;letter-spacing:-.035em;margin:19px 0 5px}
+.download-version{font-size:13px;color:var(--theme-muted)}
+.download-requirement{padding:14px 15px;margin-top:19px;background:var(--theme-soft);border-left:3px solid #4938c2}
+.download-card.teal .download-requirement{border-left-color:#167b78}
+.download-requirement strong{font-size:13px}.download-requirement p{font-size:14px;line-height:1.55;margin-top:4px;color:var(--theme-muted)}
+.download-details{min-height:64px;margin:16px 0 20px;color:var(--theme-muted);font-size:14px;line-height:1.55}
+.download-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:45px;margin-top:auto;padding:11px 15px;background:#3827b8;color:white;text-decoration:none;font-size:14px;font-weight:720}
+.download-card.teal .download-button{background:#167b78}
+.download-button:hover{filter:brightness(.92)}
+.downloads-note{display:flex;align-items:flex-start;gap:12px;margin-top:22px;padding:17px 19px;background:var(--theme-soft);color:var(--theme-ink);border:1px solid var(--theme-line)}
+.downloads-note>svg{flex-shrink:0;margin-top:2px}.downloads-note strong{font-size:14px}.downloads-note p{font-size:13px;line-height:1.55;margin-top:3px}
+.downloads-help{max-width:800px;margin:34px auto 0;color:var(--theme-muted)}.downloads-help h2{font-size:21px;color:var(--theme-ink);margin:0 0 8px}.downloads-help p{font-size:14px;line-height:1.65;margin-top:8px}
+.downloads-page a:focus-visible,.downloads-page button:focus-visible{outline:3px solid #8578ed;outline-offset:3px}
+@media(max-width:850px){.downloads-header-inner{width:calc(100% - 36px);min-height:62px;gap:15px}.downloads-header nav{gap:0}.downloads-header nav a{padding:9px 7px;font-size:12px}.downloads-content{width:calc(100% - 36px);padding:44px 0 52px}}
+@media(max-width:620px){.downloads-header-inner{flex-wrap:wrap;padding:10px 0;gap:9px}.downloads-brand{font-size:18px}.downloads-header nav{order:3;width:100%;overflow:auto;margin:0}.downloads-header-actions{margin-left:auto}.downloads-secondary{display:none}.downloads-grid{grid-template-columns:1fr}.download-card{padding:20px}.download-details{min-height:0}}

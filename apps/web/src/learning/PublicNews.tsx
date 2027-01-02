@@ -14,7 +14,7 @@ function MediaHeader({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Publi
   const { settings } = usePortalContent();
   return <header className="landing-header media-header"><div className="landing-wide landing-nav-wrap">
     <a className="landing-brand" href="#/" aria-label={settings.siteName + ' home'}><BrandMark size={35}/><span><strong>{settings.siteName}</strong></span></a>
-    <nav className="media-nav" aria-label="Main navigation"><a href="#/">Home</a><button onClick={() => onExam('WAEC')}>WAEC</button><button onClick={() => onExam('NECO')}>NECO</button><button onClick={() => onExam('JAMB')}>JAMB</button><a href="#/practice">Practice</a><a className="active" href="#/news">News</a></nav>
+    <nav className="media-nav" aria-label="Main navigation"><a href="#/">Home</a><button onClick={() => onExam('WAEC')}>WAEC</button><button onClick={() => onExam('NECO')}>NECO</button><button onClick={() => onExam('JAMB')}>JAMB</button><a href="#/practice">Practice</a><a className="active" href="#/news">News</a><a href="#/downloads">Downloads</a></nav>
     <div className="landing-nav-actions"><ThemeSwitcher compact/>{!signedIn && <button className="landing-outline" onClick={onSignIn}>Sign in</button>}<button className="landing-solid" onClick={signedIn ? onWorkspace : onStart}>{signedIn ? 'Workspace' : 'Get started'}</button></div>
     <div className="media-mobile-actions"><ThemeSwitcher compact/>{!signedIn && <button className="landing-outline" onClick={onSignIn}>Sign in</button>}<button className="landing-solid" onClick={signedIn ? onWorkspace : onStart}>{signedIn ? 'Workspace' : 'Get started'}</button></div>
   </div></header>;

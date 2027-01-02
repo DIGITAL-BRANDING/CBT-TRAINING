@@ -79,12 +79,23 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
         <p className="footer-welcome">Welcome to {settings.siteName}</p>
         <p className="footer-description">Exam practice and focused study for students in Nigeria.</p>
         <div className="footer-install">
-          <span className="footer-label">Study offline</span>
-          {(['desktop', 'mobile'] as const).map(device => <button className="footer-install-card" key={device} onClick={() => setPage(device)}>
-            <span className="footer-device-icon"><Icon name={device === 'desktop' ? 'monitor' : 'phone'} size={21}/></span>
-            <span><strong>{device === 'desktop' ? 'Desktop app' : 'Mobile app'}</strong><small>{device === 'desktop' ? 'Windows & Mac' : 'Android & iOS'}</small></span>
+          <span className="footer-label">Windows desktop installers</span>
+          <a className="footer-install-card" href="/downloads/Kindness-One-Windows-x86-Setup.exe" download>
+            <span className="footer-device-icon"><Icon name="monitor" size={21}/></span>
+            <span><strong>Windows 32-bit</strong><small>Windows 7 SP1 and later</small></span>
+            <Icon name="download" className="footer-external" size={16}/>
+          </a>
+          <a className="footer-install-card" href="/downloads/Kindness-One-Windows-x64-Setup.exe" download>
+            <span className="footer-device-icon"><Icon name="monitor" size={21}/></span>
+            <span><strong>Windows 64-bit</strong><small>Windows 10 and 11</small></span>
+            <Icon name="download" className="footer-external" size={16}/>
+          </a>
+          <a className="footer-requirements-link" href="#/downloads">Requirements and install help <Icon name="arrow" size={14}/></a>
+          <button className="footer-install-card" onClick={() => setPage('mobile')}>
+            <span className="footer-device-icon"><Icon name="phone" size={21}/></span>
+            <span><strong>Mobile app</strong><small>Install from browser</small></span>
             <Icon name="external" className="footer-external" size={15}/>
-          </button>)}
+          </button>
         </div>
       </div>
       <nav className="footer-column" aria-label="Exams"><h2>Exams</h2>
@@ -93,7 +104,7 @@ export function SiteFooter({ onExam, onSection }: { onExam: (code: string) => vo
       </nav>
       <nav className="footer-column" aria-label="Explore"><h2>Explore</h2>
         {sectionLink('exam-boards', 'Exam boards')}
-        <a href="#/practice">Practice</a><a href="#/bank">Question bank</a><a href="#/news">Education news</a><a href="#/results">My results</a>
+        <a href="#/practice">Practice</a><a href="#/bank">Question bank</a><a href="#/news">Education news</a><a href="#/downloads">Windows downloads</a><a href="#/results">My results</a>
         {landing.showHowItWorks && sectionLink('how-it-works', 'How it works')}
       </nav>
       <nav className="footer-column" aria-label="Support"><h2>Support</h2>

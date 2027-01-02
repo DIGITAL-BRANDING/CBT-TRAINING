@@ -59,6 +59,8 @@ For direct distribution, build the standalone installer with NSIS 3:
 
 The script uses the Visual Studio x64 CRT redistributable directory and writes the installer to build/desktop-installer/. Add -CertificateThumbprint and -SignToolPath for a signed release. Without a certificate the installer is unsigned and may trigger Windows warnings. The installer supports Windows 10/11 x64 and installs for the current user.
 
+For 32-bit Windows, use Kindness-One-Web-Setup.exe from build/desktop-installer. This small x86 installer creates Start menu and desktop links to the hosted web app. It needs a browser that supports the site and a connection for sign-in and online services. It does not install the native Flutter desktop client. The current Flutter Windows client is built for x64 and ARM64 only.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.

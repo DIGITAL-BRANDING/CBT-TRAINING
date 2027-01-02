@@ -22,6 +22,7 @@ import { HelpPage } from './learning/HelpPage';
 import { TeachersPage } from './learning/TeachersPage';
 import { LibraryPage } from './learning/LibraryPage';
 import { PublicNewsPage } from './learning/PublicNews';
+import { DownloadsPage } from './DownloadsPage';
 import { NotificationCenter } from './NotificationCenter';
 import { setPushInviteSeen } from './push';
 import './workspace-navigation.css';
@@ -231,6 +232,8 @@ export default function App() {
     {auth && <NotificationCenter auth={auth}/>}
     {authOpen && <AuthDialog initialMode={authMode} onClose={() => setAuthOpen(false)} onSuccess={signedIn}/>}
   </>;
+  if (section === 'downloads') return <DownloadsPage signedIn={!!auth} onStart={() => openAuthMode('register', null)} onSignIn={openAuth}
+    onWorkspace={() => navigate(dashboardForRole(auth?.user.role))} onExam={selectExam}/>;
   if (section === 'board') return <div className="board-shell">
     <header className="board-header"><a className="board-brand" href="/"><BrandMark size={38}/><span>{settings.siteName} <small>Board workspace</small></span></a>
       <div className="board-header-actions"><ThemeSwitcher compact/>{auth ? <button className="button secondary" onClick={signOut}>Sign out</button> : <button className="button primary" onClick={openAuth}>Sign in</button>}</div>

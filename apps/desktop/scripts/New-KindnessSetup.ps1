@@ -67,20 +67,25 @@ try {
     Get-ChildItem -LiteralPath $RedistDirectory -Filter '*.dll' -File | Copy-Item -Destination $App
     if ($CertificateThumbprint) { Invoke-KindnessSetupSignature (Join-Path $App 'kindness_one.exe') }
     $RemoveFile = Join-Path $Stage 'remove.nsh'
+    $CheckFile = Join-Path $Stage 'check.nsh'
     $Lines = [System.Collections.Generic.List[string]]::new()
+    $Checks = [System.Collections.Generic.List[string]]::new()
     foreach ($File in (Get-ChildItem -LiteralPath $App -File -Recurse)) {
         $Relative = $File.FullName.Substring($App.Length + 1).Replace('$','$$')
         $Lines.Add('Delete "$INSTDIR\' + $Relative + '"')
+        $Checks.Add('Push "$INSTDIR\' + $Relative + '"')
+        $Checks.Add('Call CheckDestinationFile')
     }
     foreach ($Directory in (Get-ChildItem -LiteralPath $App -Directory -Recurse | Sort-Object { $_.FullName.Length } -Descending)) {
         $Relative = $Directory.FullName.Substring($App.Length + 1).Replace('$','$$')
         $Lines.Add('RMDir "$INSTDIR\' + $Relative + '"')
     }
     [System.IO.File]::WriteAllLines($RemoveFile, $Lines, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllLines($CheckFile, $Checks, [System.Text.UTF8Encoding]::new($false))
     $Output = Join-Path $Desktop 'build\desktop-installer'
     New-Item -ItemType Directory -Path $Output -Force | Out-Null
     $Setup = Join-Path $Output ("Kindness-One-$Version-Setup.exe")
-    $Defines = @("/DAPPDIR=$App", "/DREMOVEFILE=$RemoveFile", "/DSETUPFILE=$Setup",
+    $Defines = @("/DAPPDIR=$App", "/DREMOVEFILE=$RemoveFile", "/DCHECKFILE=$CheckFile", "/DSETUPFILE=$Setup",
         "/DAPPVERSION=$Version", "/DFILEVERSION=$Version.$Build")
     & $Compiler @Defines (Join-Path $Desktop 'packaging\KindnessOne.nsi')
     if ($LASTEXITCODE -ne 0) { throw 'NSIS compilation failed.' }

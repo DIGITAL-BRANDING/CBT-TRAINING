@@ -79,6 +79,7 @@ function Header({ signedIn, onStart, onSignIn, onWorkspace, onExam }: Omit<Landi
         <a href="#/practice" onClick={close}>Practice</a>
         <a href="#/bank" onClick={close}>Question bank</a>
         <a href="#/news" onClick={close}>News</a>
+        <a href="#/downloads" onClick={close}>Downloads</a>
         <div className="landing-mobile-actions">
           <ThemeSwitcher compact/>
           {!signedIn && <button onClick={() => { close(); onSignIn(); }}>Sign in</button>}
@@ -188,6 +189,14 @@ export default function Landing(props: LandingProps) {
         <div><span className="landing-kicker">OFFLINE STUDY</span><h2>Keep your session moving.</h2><p>Download a session while online. Your answers stay on your device until they sync when you reconnect.</p></div>
         <button className="landing-outline" onClick={signedIn ? onWorkspace : onStart}>{signedIn ? 'Open workspace' : 'Get started'} <Icon name="arrow" size={16}/></button>
       </div></div></section>}
+      <section className="landing-section desktop-download-section"><div className="landing-wide desktop-download-inner">
+        <div><span className="landing-kicker">WINDOWS DESKTOP</span><h2>Install Kindness One on your PC.</h2><p>Choose the installer for your Windows system. The 32-bit edition includes offline account access and CBT practice.</p></div>
+        <div className="desktop-download-actions">
+          <a className="landing-solid" href="/downloads/Kindness-One-Windows-x86-Setup.exe" download><Icon name="download" size={17}/> Windows 32-bit</a>
+          <a className="landing-outline" href="/downloads/Kindness-One-Windows-x64-Setup.exe" download><Icon name="download" size={17}/> Windows 64-bit</a>
+          <a className="desktop-requirements" href="#/downloads">Requirements &amp; details <Icon name="arrow" size={15}/></a>
+        </div>
+      </div></section>
     </main>
     <SiteFooter onExam={onExam} onSection={goToSection}/>
   </div>;
